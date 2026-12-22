@@ -13,6 +13,7 @@ enum Route: Hashable {
     case detail(MediaItem)
     case streams(MediaItem, Episode?)
     case player(PlayRequest)
+    case settings
 }
 
 final class AppState: ObservableObject {

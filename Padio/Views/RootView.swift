@@ -26,9 +26,6 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $app.showSettings) {
-            SettingsForm().environmentObject(app)
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -39,6 +36,8 @@ struct RootView: View {
             DetailView(item: item).id("detail-\(app.stack.count)")
         case .some(.streams(let item, let episode)):
             StreamsView(item: item, episode: episode).id("streams-\(app.stack.count)")
+        case .some(.settings):
+            SettingsScreen().id("settings-\(app.stack.count)")
         case .some(.player(let request)):
             PlayerScreen(request: request).id("player-\(app.stack.count)")
         }

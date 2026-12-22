@@ -41,7 +41,7 @@ struct HomeView: View {
         case .a:
             if let item = model.selected { app.push(.detail(item)) }
         case .y: Task { await model.reload() }
-        case .menu: app.showSettings = true
+        case .menu: app.push(.settings)
         default: break
         }
     }

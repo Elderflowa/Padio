@@ -42,8 +42,9 @@ enum JellyfinClient {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 25
-        request.setValue(authHeader + (settings.jellyfinToken.isEmpty ? "" : ", Token=\"\(settings.jellyfinToken)\""),
-                         forHTTPHeaderField: "X-Emby-Authorization")
+        let header = authHeader + (settings.jellyfinToken.isEmpty ? "" : ", Token=\"\(settings.jellyfinToken)\"")
+        request.setValue(header, forHTTPHeaderField: "X-Emby-Authorization")
+        request.setValue(header, forHTTPHeaderField: "Authorization")
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -59,19 +60,25 @@ enum JellyfinClient {
 
     /// Signs in with the saved username/password. Returns an error message, or nil on success.
     static func signIn() async -> String? {
-        let body = try? JSONSerialization.data(withJSONObject: [
-            "Username": settings.jellyfinUser, "Pw": settings.jellyfinPassword,
-        ])
-        guard let request = makeRequest("/Users/AuthenticateByName", method: "POST", body: body) else { return "Bad server address" }
+        let user = settings.jellyfinUser.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = settings.jellyfinPassword
+        let body = try? JSONSerialization.data(withJSONObject: ["Username": user, "Pw": password])
+        guard let request = makeRequest("/Users/AuthenticateByName", method: "POST", body: body) else {
+            return "Bad server address: \(base)"
+        }
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return "Login failed (check user/password)" }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                let text = String(data: data, encoding: .utf8)?.prefix(120) ?? ""
+                return "HTTP \(status) from \(base) \(text)"
+            }
             let auth = try JSONDecoder().decode(AuthResponse.self, from: data)
             settings.jellyfinToken = auth.AccessToken
             settings.jellyfinUserId = auth.User.Id
             return nil
         } catch {
-            return "Can't reach the server"
+            return "\(base): \(error.localizedDescription)"
         }
     }
 
