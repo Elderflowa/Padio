@@ -1,0 +1,51 @@
+name: Padio
+options:
+  bundleIdPrefix: dk.padio
+  deploymentTarget:
+    iOS: "16.1"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+packages:
+  MPVKit:
+    url: https://github.com/NuvioMedia/MPVKit.git
+    branch: Nuvio
+targets:
+  Padio:
+    type: application
+    platform: iOS
+    sources:
+      - path: Padio
+    dependencies:
+      - package: MPVKit
+        product: MPVKit
+    info:
+      path: Padio/Info.plist
+      properties:
+        CFBundleDisplayName: Padio
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Padio connects to your Jellyfin server on the local network.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Phone
+                UISceneDelegateClassName: PadioPhoneSceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.padio.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PADIO_SCENE_ACCESSORY"
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "SystemConfiguration", "-lresolv"]
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]

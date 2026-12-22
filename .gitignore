@@ -1,0 +1,5 @@
+build/
+DerivedData/
+*.xcodeproj
+Padio/Info.plist
+.DS_Store
