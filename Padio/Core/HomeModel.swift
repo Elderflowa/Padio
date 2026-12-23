@@ -45,8 +45,8 @@ final class HomeModel: ObservableObject {
     func move(_ action: PadAction) {
         guard !rows.isEmpty else { return }
         switch action {
-        case .up: row = max(row - 1, 0)
-        case .down: row = min(row + 1, rows.count - 1)
+        case .up: if row > 0 { row -= 1; col = 0 }
+        case .down: if row < rows.count - 1 { row += 1; col = 0 }
         case .left: col = max(col - 1, 0)
         case .right: col = min(col + 1, rows[row].items.count - 1)
         default: break
