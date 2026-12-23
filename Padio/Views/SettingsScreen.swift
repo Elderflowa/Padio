@@ -6,8 +6,12 @@ struct SettingsScreen: View {
     @ObservedObject private var settings = Settings.shared
     @Environment(\.u) private var u
 
-    private enum Row: Hashable { case torbox, jfURL, jfUser, jfPass, signIn, addons, catalogs, reload }
-    private let rows: [Row] = [.torbox, .jfURL, .jfUser, .jfPass, .signIn, .addons, .catalogs, .reload]
+    private enum Row: Hashable { case integrations, torbox, jfURL, jfUser, jfPass, signIn, addons, catalogs, reload }
+    private enum Page { case root, integrations }
+    @State private var page: Page = .root
+    private var rows: [Row] {
+        page == .root ? [.integrations, .addons, .catalogs, .reload] : [.torbox, .jfURL, .jfUser, .jfPass, .signIn]
+    }
 
     @State private var index = 0
     @State private var keyboard: KeyboardModel?
@@ -19,7 +23,7 @@ struct SettingsScreen: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18 * u) {
-                Text("Settings")
+                Text(page == .root ? "Settings" : "Integrations")
                     .font(.system(size: 64 * u, weight: .bold))
                     .foregroundColor(.white)
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
@@ -51,6 +55,7 @@ struct SettingsScreen: View {
 
     private func title(_ row: Row) -> String {
         switch row {
+        case .integrations: return "Integrations"
         case .torbox: return "Torbox API key"
         case .jfURL: return "Jellyfin server"
         case .jfUser: return "Jellyfin username"
@@ -64,6 +69,7 @@ struct SettingsScreen: View {
 
     private func value(_ row: Row) -> String {
         switch row {
+        case .integrations: return "Jellyfin, Torbox  ›"
         case .torbox: return settings.torboxKey.isEmpty ? "not set" : String(repeating: "•", count: min(settings.torboxKey.count, 16))
         case .jfURL: return settings.jellyfinURL.isEmpty ? "not set" : settings.jellyfinURL
         case .jfUser: return settings.jellyfinUser.isEmpty ? "not set" : settings.jellyfinUser
@@ -117,7 +123,8 @@ struct SettingsScreen: View {
             return
         }
         switch action {
-        case .b: app.pop()
+        case .b:
+            if page == .integrations { page = .root; index = 0 } else { app.pop() }
         case .up: index = max(index - 1, 0)
         case .down: index = min(index + 1, rows.count - 1)
         case .a: activate(rows[index])
@@ -127,6 +134,7 @@ struct SettingsScreen: View {
 
     private func activate(_ row: Row) {
         switch row {
+        case .integrations: page = .integrations; index = 0
         case .torbox, .jfURL, .jfUser, .jfPass:
             editing = row
             keyboard = KeyboardModel(title: title(row), text: current(row), secure: row == .jfPass)

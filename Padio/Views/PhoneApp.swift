@@ -140,6 +140,8 @@ struct PhoneBrowse: View {
     @ObservedObject private var home = HomeModel.shared
     @ObservedObject private var prefs = CatalogPrefs.shared
 
+    private var showHero: Bool { !app.externalConnected && prefs.heroEnabled && !heroItems.isEmpty }
+
     /// Items from the chosen hero catalogs, interleaved, that have artwork.
     private var heroItems: [MediaItem] {
         let rows = prefs.heroIds.compactMap { id in home.allRows.first { $0.id == id } }
@@ -159,15 +161,17 @@ struct PhoneBrowse: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 22) {
-                    if prefs.heroEnabled, !heroItems.isEmpty {
+                    if app.externalConnected {
+                        MonitorCard().padding(.top, 120)
+                    }
+                    if showHero {
                         PhoneHero(items: heroItems, open: open)
                     }
-                    if app.externalConnected { MonitorCard() }
-                    if home.rows.isEmpty {
+                    if !app.externalConnected, home.rows.isEmpty {
                         Text(home.loading ? "Loading…" : "Nothing to show. Pull down to reload.")
                             .foregroundColor(.secondary).padding(.horizontal)
                     }
-                    ForEach(home.rows) { row in
+                    ForEach(app.externalConnected ? [] : home.rows) { row in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(row.title).font(.headline).padding(.horizontal)
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -185,9 +189,9 @@ struct PhoneBrowse: View {
                 .padding(.vertical)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .ignoresSafeArea(edges: prefs.heroEnabled && !heroItems.isEmpty ? .top : [])
+            .ignoresSafeArea(edges: showHero ? .top : [])
             .navigationTitle("Padio")
-            .toolbar(prefs.heroEnabled && !heroItems.isEmpty ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(showHero ? .hidden : .automatic, for: .navigationBar)
             .refreshable { await home.reload() }
         }
         .task { await home.loadIfNeeded() }
