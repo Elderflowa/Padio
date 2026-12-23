@@ -62,6 +62,8 @@ struct PlayerScreen: View {
             }
             if controlsVisible { overlay }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { handle(.a) }
         .animation(.easeOut(duration: 0.15), value: controlsVisible)
         .onAppear {
             player.play(request.url, start: request.startAt)
@@ -83,11 +85,15 @@ struct PlayerScreen: View {
         }
     }
 
+    private func closePlayer() {
+        if app.localPlayer != nil { app.localPlayer = nil } else { app.pop() }
+    }
+
     private func handle(_ action: PadAction) {
         lastInteraction = Date()
         switch action {
         case .a: player.togglePause()
-        case .b: app.pop()
+        case .b: closePlayer()
         case .left, .lb: player.seek(by: -10)
         case .right, .rb: player.seek(by: 10)
         case .lt: player.seek(by: -60)

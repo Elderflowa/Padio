@@ -50,80 +50,13 @@ struct RootView: View {
     }
 }
 
-/// What the phone shows while the monitor runs the UI.
+/// The phone always shows the touch companion app; the TV UI lives on the monitor.
 struct PhoneRoot: View {
     @ObservedObject private var app = AppState.shared
 
     var body: some View {
-        if app.externalConnected {
-            StandbyView().environmentObject(app)
-        } else {
-            RootView().environmentObject(app)
-        }
-    }
-}
-
-struct StandbyView: View {
-    @EnvironmentObject var app: AppState
-
-    var body: some View {
-        NavigationView {
-            SettingsForm(showsHeader: true)
-                .navigationBarHidden(true)
-        }
-        .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
-    }
-}
-
-struct SettingsForm: View {
-    var showsHeader = false
-    @EnvironmentObject var app: AppState
-    @ObservedObject private var settings = Settings.shared
-    @State private var status = ""
-    @State private var busy = false
-
-    var body: some View {
-        Form {
-            if showsHeader {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Padio").font(.largeTitle.bold())
-                        Text("Running on the external display. Use your controller. Set up your accounts here.")
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                }
-            }
-            Section(header: Text("Torbox")) {
-                SecureField("Torbox API key", text: $settings.torboxKey)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-            }
-            Section(header: Text("Jellyfin")) {
-                TextField("Server (http://192.168.1.10:8096)", text: $settings.jellyfinURL)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                TextField("Username", text: $settings.jellyfinUser)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Password", text: $settings.jellyfinPassword)
-                Button(busy ? "Signing in…" : "Sign in to Jellyfin") {
-                    busy = true
-                    settings.jellyfinToken = ""
-                    Task {
-                        let error = await JellyfinClient.signIn()
-                        status = error ?? "Signed in"
-                        busy = false
-                    }
-                }
-                .disabled(busy || !settings.jellyfinConfigured)
-                if !status.isEmpty { Text(status).foregroundColor(.secondary) }
-            }
-            Section {
-                Button("Reload catalogs") {
-                    Task { await HomeModel.shared.reload() }
-                    app.showSettings = false
-                    status = "Reloading…"
-                }
-            }
-        }
+        PhoneApp()
+            .environmentObject(app)
+            .preferredColorScheme(.dark)
     }
 }

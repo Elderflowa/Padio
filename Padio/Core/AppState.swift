@@ -105,3 +105,7 @@ final class Settings: ObservableObject {
 
     var jellyfinConfigured: Bool { !jellyfinURL.isEmpty && !jellyfinUser.isEmpty }
 }
+
+extension PlayRequest: Identifiable {
+    var id: String { url.absoluteString }
+}

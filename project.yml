@@ -46,6 +46,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.padio.app
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: NO
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PADIO_SCENE_ACCESSORY"
         OTHER_LDFLAGS: ["$(inherited)", "-framework", "SystemConfiguration", "-lresolv"]
         LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
