@@ -82,12 +82,20 @@ struct AddonsSettings: View {
     @State private var newAddon = ""
     @State private var status = ""
     @State private var importing = false
+    @State private var editMode: EditMode = .inactive
     @State private var renaming: HomeRow?
     @State private var renameText = ""
 
     var body: some View {
         Form {
-            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit to reorder or delete.")) {
+            Section(header: HStack {
+                Text("Installed addons")
+                Spacer()
+                Button(editMode.isEditing ? "Done" : "Edit") {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                }
+                .textCase(nil)
+            }, footer: Text("Earlier addons are asked first. Tap Edit to reorder or delete. Home rows can be reordered while editing too.")) {
                 ForEach($addons.addons) { $addon in
                     Toggle(isOn: $addon.enabled) {
                         VStack(alignment: .leading) {
@@ -153,11 +161,11 @@ struct AddonsSettings: View {
             }
         }
         .settingsPage()
+        .environment(\.editMode, $editMode)
         .navigationTitle("Addons")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                EditButton()
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { importing = true } label: {
                     Label("Import", systemImage: "square.and.arrow.down")
                         .font(.footnote.weight(.semibold))

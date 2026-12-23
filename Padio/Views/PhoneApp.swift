@@ -430,17 +430,21 @@ struct PhoneHero: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .shadow(color: .black.opacity(0.5), radius: 8)
-                Text([item.type == "series" ? "Series" : "Movie", item.year].compactMap { $0 }.joined(separator: "  ·  "))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
-                if let rating = item.rating {
-                    HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(item.type == "series" ? "Series" : "Movie")
+                        .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                    if let rating = item.rating {
+                        Text("·").foregroundColor(.white.opacity(0.7))
                         Text("IMDb")
                             .font(.system(size: 13, weight: .black))
                             .foregroundColor(.black)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(RoundedRectangle(cornerRadius: 4).fill(Theme.yellow))
                         Text(rating).font(.system(size: 17, weight: .bold)).foregroundColor(Theme.yellow)
+                    }
+                    if let year = item.year {
+                        Text("·").foregroundColor(.white.opacity(0.7))
+                        Text(year).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
                     }
                 }
                 Button { open(item) } label: {

@@ -21,7 +21,7 @@ struct StreamsView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             RemoteImage(url: item.background)
                 .opacity(0.25)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

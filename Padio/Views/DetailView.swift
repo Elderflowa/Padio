@@ -50,13 +50,13 @@ struct DetailView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             RemoteImage(url: model.item.background)
                 .opacity(0.45)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 .ignoresSafeArea()
-            LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.35)],
+            LinearGradient(colors: [Theme.bg.opacity(0.9), Theme.bg.opacity(0.35)],
                            startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea()
             HStack(alignment: .top, spacing: 70 * u) {

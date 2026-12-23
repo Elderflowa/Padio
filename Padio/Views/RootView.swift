@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
+                Theme.bg.ignoresSafeArea()
                 content
                 if let toast = app.toast {
                     VStack {

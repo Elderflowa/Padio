@@ -47,11 +47,11 @@ struct HomeView: View {
 
     private var backdrop: some View {
         ZStack {
-            Color.black
+            Theme.bg
             if let url = model.selected?.background {
                 RemoteImage(url: url).opacity(0.55)
             }
-            LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.85), .black],
+            LinearGradient(colors: [Theme.bg.opacity(0.1), Theme.bg.opacity(0.85), Theme.bg],
                            startPoint: .top, endPoint: .bottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
