@@ -36,6 +36,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: Padio connects to your Jellyfin server on the local network.
+        CFBundleURLTypes:
+          - CFBundleURLName: dk.padio.app
+            CFBundleURLSchemes: [padio]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
