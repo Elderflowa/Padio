@@ -54,6 +54,33 @@ final class AddonStore: ObservableObject {
         return nil
     }
 
+    /// Imports addons from a Nuvio / NuvioSync backup (or any JSON with an addon list).
+    /// Returns a human-readable summary.
+    func importJSON(_ data: Data) -> String {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return "That isn't valid JSON" }
+        func list(_ any: Any?) -> [[String: Any]]? { any as? [[String: Any]] }
+        var entries: [[String: Any]]?
+        if let dict = root as? [String: Any] {
+            entries = list((dict["original"] as? [String: Any])?["addons"]) ?? list(dict["addons"])
+        } else {
+            entries = list(root)
+        }
+        guard var found = entries else { return "No addons found in that file" }
+        found.sort { ($0["sort_order"] as? Int ?? 0) < ($1["sort_order"] as? Int ?? 0) }
+        var added = 0, skipped = 0
+        var updated = addons
+        for entry in found {
+            guard let raw = (entry["url"] ?? entry["manifestUrl"]) as? String else { continue }
+            let url = Self.normalize(raw)
+            if updated.contains(where: { $0.url == url }) { skipped += 1; continue }
+            let name = (entry["name"] as? String) ?? URL(string: url)?.host ?? "Addon"
+            updated.append(Addon(url: url, name: name, enabled: entry["enabled"] as? Bool ?? true))
+            added += 1
+        }
+        addons = updated
+        return "Imported \(added) addon\(added == 1 ? "" : "s")" + (skipped > 0 ? ", \(skipped) already installed" : "")
+    }
+
     func remove(at index: Int) {
         guard addons.indices.contains(index) else { return }
         addons.remove(at: index)

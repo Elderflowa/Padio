@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Touch companion app. With a monitor connected it browses on the monitor and remote-controls it;
 /// without one it works as a normal phone app.
@@ -356,6 +357,7 @@ struct PhoneSettings: View {
     @State private var busy = false
     @State private var newAddon = ""
     @State private var addonStatus = ""
+    @State private var importing = false
 
     var body: some View {
         NavigationStack {
@@ -406,6 +408,7 @@ struct PhoneSettings: View {
                         }
                     }
                     .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Import from Nuvio (.json)") { importing = true }
                     if !addonStatus.isEmpty { Text(addonStatus).font(.footnote).foregroundColor(.secondary) }
                 }
                 Section(header: Text("Home rows"), footer: Text("Switch rows off, or drag them (Edit) to reorder.")) {
@@ -428,6 +431,21 @@ struct PhoneSettings: View {
             }
             .navigationTitle("Settings")
             .toolbar { EditButton() }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText, .data]) { result in
+                switch result {
+                case .success(let url):
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    if let data = try? Data(contentsOf: url) {
+                        addonStatus = addons.importJSON(data)
+                        Task { await home.reload() }
+                    } else {
+                        addonStatus = "Couldn't read that file"
+                    }
+                case .failure(let error):
+                    addonStatus = error.localizedDescription
+                }
+            }
         }
     }
 }
