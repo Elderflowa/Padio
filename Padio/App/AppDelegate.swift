@@ -37,12 +37,6 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        // Render at the monitor's highest mode with no overscan scaling; the default can be a low-res mode.
-        let screen = windowScene.screen
-        if let best = screen.availableModes.max(by: { $0.size.width * $0.size.height < $1.size.width * $1.size.height }) {
-            screen.currentMode = best
-        }
-        screen.overscanCompensation = .none
         let window = UIWindow(windowScene: windowScene)
         window.rootViewController = PhoneHostController()
         window.makeKeyAndVisible()
@@ -84,19 +78,11 @@ final class ExternalSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        // Render at the monitor's highest mode with no overscan scaling; the default can be a low-res mode.
-        let screen = windowScene.screen
-        if let best = screen.availableModes.max(by: { $0.size.width * $0.size.height < $1.size.width * $1.size.height }) {
-            screen.currentMode = best
-        }
-        screen.overscanCompensation = .none
         let window = UIWindow(windowScene: windowScene)
         let host = UIHostingController(rootView: RootView().environmentObject(AppState.shared))
         host.view.backgroundColor = .black
-        host.view.contentScaleFactor = screen.nativeScale
         window.rootViewController = host
         window.isHidden = false
-        AppState.shared.externalResolution = "\(Int(screen.currentMode?.size.width ?? 0))×\(Int(screen.currentMode?.size.height ?? 0)) @\(screen.nativeScale)x"
         self.window = window
         AppState.shared.externalConnected = true
     }

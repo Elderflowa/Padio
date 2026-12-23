@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 import UniformTypeIdentifiers
 
 /// Touch companion app. With a monitor connected it browses on the monitor and remote-controls it;
@@ -92,12 +91,7 @@ struct MonitorCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "tv.fill")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Monitor connected").font(.headline)
-                    if !app.externalResolution.isEmpty {
-                        Text(app.externalResolution).font(.caption2).foregroundColor(.secondary)
-                    }
-                }
+                Text("Monitor connected").font(.headline)
                 Spacer()
                 Text(screenName).font(.subheadline).foregroundColor(.secondary)
             }
@@ -276,7 +270,6 @@ struct PhoneDetailView: View {
                         Text([model.item.year, model.item.rating.map { "★ \($0)" }].compactMap { $0 }.joined(separator: "  ·  "))
                             .foregroundColor(.secondary)
                         if let overview = model.item.overview { Text(overview).font(.subheadline) }
-                        CustomArtRow(item: model.item)
                         if model.item.isSeries { episodes } else {
                             Button { start(nil) } label: {
                                 Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -480,55 +473,5 @@ struct BottomRounded: Shape {
     func path(in rect: CGRect) -> Path {
         Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.bottomLeft, .bottomRight],
                           cornerRadii: CGSize(width: radius, height: radius)).cgPath)
-    }
-}
-
-// MARK: - Custom art
-
-struct CustomArtRow: View {
-    let item: MediaItem
-    @ObservedObject private var art = ArtStore.shared
-    @State private var posterPick: PhotosPickerItem?
-    @State private var backdropPick: PhotosPickerItem?
-    @State private var status = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                picker("Poster", systemImage: "photo", selection: $posterPick, enabled: item.poster != nil)
-                picker("Backdrop", systemImage: "rectangle.fill.on.rectangle.fill", selection: $backdropPick, enabled: item.background != nil)
-                if art.has(item.poster) || art.has(item.background) {
-                    Button {
-                        art.clear(item.poster); art.clear(item.background); status = "Art reset"
-                    } label: {
-                        Image(systemName: "arrow.uturn.backward")
-                            .padding(10).background(Capsule().fill(Theme.card))
-                    }
-                }
-            }
-            if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
-        }
-        .onChange(of: posterPick) { pick in load(pick, for: item.poster) }
-        .onChange(of: backdropPick) { pick in load(pick, for: item.background) }
-    }
-
-    private func picker(_ title: String, systemImage: String, selection: Binding<PhotosPickerItem?>, enabled: Bool) -> some View {
-        PhotosPicker(selection: selection, matching: .images) {
-            Label(title, systemImage: systemImage)
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Capsule().fill(Theme.accent.opacity(0.22)))
-        }
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
-    }
-
-    private func load(_ pick: PhotosPickerItem?, for url: URL?) {
-        guard let pick, let url else { return }
-        Task {
-            if let data = try? await pick.loadTransferable(type: Data.self), ArtStore.shared.set(data, for: url) {
-                status = "Custom art set"
-            } else { status = "Couldn't use that image" }
-        }
     }
 }

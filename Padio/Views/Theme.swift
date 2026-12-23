@@ -78,9 +78,8 @@ func formatTime(_ seconds: Double) -> String {
 
 struct RemoteImage: View {
     let url: URL?
-    @ObservedObject private var art = ArtStore.shared
     var body: some View {
-        AsyncImage(url: art.resolve(url)) { phase in
+        AsyncImage(url: url) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFill()
             } else {
