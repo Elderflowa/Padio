@@ -25,6 +25,25 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      - name: Cache Swift packages
+        uses: actions/cache@v5
+        with:
+          path: SourcePackages
+          key: spm-${{ hashFiles('project.yml') }}
+          restore-keys: spm-
+
+      - name: Resolve packages (with retries)
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if xcodebuild -resolvePackageDependencies -project Padio.xcodeproj -scheme Padio \
+                 -clonedSourcePackagesDirPath SourcePackages; then
+              exit 0
+            fi
+            echo "Package resolution failed (attempt ${attempt}), retrying in 30s"
+            sleep 30
+          done
+          exit 1
+
       - name: Build (unsigned)
         run: |
           set -euo pipefail
@@ -33,6 +52,7 @@ jobs:
             -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath SourcePackages \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log | tail -n 40
 
