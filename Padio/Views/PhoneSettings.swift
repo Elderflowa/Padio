@@ -248,6 +248,7 @@ struct IntegrationsSettings: View {
 
 struct GeneralSettings: View {
     @ObservedObject private var home = HomeModel.shared
+    @State private var confirmReload = false
 
     var body: some View {
         ScrollView {
@@ -261,7 +262,7 @@ struct GeneralSettings: View {
                         SettingsRowLabel(icon: "paintpalette.fill", title: "Theme", subtitle: "Colors for the whole app")
                     }
                     Divider().padding(.leading, 78)
-                    Button { Task { await home.reload() } } label: {
+                    Button { confirmReload = true } label: {
                         SettingsRowLabel(icon: "arrow.clockwise", title: "Reload catalogs", subtitle: home.loading ? "Loading…" : "Fetch everything again")
                     }
                 }
@@ -273,6 +274,12 @@ struct GeneralSettings: View {
         .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
         .buttonStyle(.plain)
+        .confirmationDialog("Reload all catalogs?", isPresented: $confirmReload, titleVisibility: .visible) {
+            Button("Reload", role: .destructive) { Task { await home.reload() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every row is fetched again.")
+        }
     }
 }
 

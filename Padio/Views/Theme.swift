@@ -102,3 +102,22 @@ struct HintBar: View {
         }
     }
 }
+
+/// Controller confirmation shown before reloading all catalogs.
+struct ReloadConfirmDialog: View {
+    @Environment(\.u) private var u
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.65).ignoresSafeArea()
+            VStack(spacing: 24 * u) {
+                Text("Reload all catalogs?")
+                    .font(.system(size: 44 * u, weight: .bold)).foregroundColor(.white)
+                Text("Every row is fetched again. Your position on Home is reset.")
+                    .font(.system(size: 28 * u)).foregroundColor(.white.opacity(0.75))
+                HintBar(items: [("A", Theme.green, "Reload"), ("B", Theme.red, "Cancel")])
+            }
+            .padding(50 * u)
+            .background(RoundedRectangle(cornerRadius: 28 * u).fill(Theme.card))
+        }
+    }
+}

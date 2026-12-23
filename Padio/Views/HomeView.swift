@@ -4,6 +4,7 @@ struct HomeView: View {
     @EnvironmentObject var app: AppState
     @ObservedObject private var model = HomeModel.shared
     @Environment(\.u) private var u
+    @State private var confirmReload = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -28,18 +29,24 @@ struct HomeView: View {
                 .padding(.vertical, 22 * u)
             }
         }
+        .overlay { if confirmReload { ReloadConfirmDialog() } }
         .onReceive(app.input) { handle($0) }
         .task { await model.loadIfNeeded() }
     }
 
     private func handle(_ action: PadAction) {
+        if confirmReload {
+            if action == .a { confirmReload = false; Task { await model.reload() } }
+            else if action == .b { confirmReload = false }
+            return
+        }
         switch action {
         case .up, .down, .left, .right: model.move(action)
         case .a:
             guard let item = model.selected else { return }
             if let episode = item.resumeEpisode { app.play(item, episode: episode) } else { app.push(.detail(item)) }
         case .x: app.push(.search)
-        case .y: Task { await model.reload() }
+        case .y: confirmReload = true
         case .menu: app.push(.settings)
         default: break
         }
@@ -130,6 +137,7 @@ struct PosterCard: View {
     let item: MediaItem
     let selected: Bool
     @Environment(\.u) private var u
+    @State private var confirmReload = false
 
     var body: some View {
         RemoteImage(url: item.poster)

@@ -18,6 +18,7 @@ struct SettingsScreen: View {
     @State private var editing: Row?
     @State private var status = ""
     @State private var busy = false
+    @State private var confirmReload = false
 
     var body: some View {
         ZStack {
@@ -50,6 +51,7 @@ struct SettingsScreen: View {
                 .transition(.move(edge: .bottom))
             }
         }
+        .overlay { if confirmReload { ReloadConfirmDialog() } }
         .onReceive(app.input) { handle($0) }
     }
 
@@ -109,6 +111,11 @@ struct SettingsScreen: View {
     }
 
     private func handle(_ action: PadAction) {
+        if confirmReload {
+            if action == .a { confirmReload = false; status = "Reloading catalogs…"; Task { await HomeModel.shared.reload() } }
+            else if action == .b { confirmReload = false }
+            return
+        }
         if let keyboard, let editing {
             switch keyboard.handle(action) {
             case .done:
@@ -152,8 +159,7 @@ struct SettingsScreen: View {
         case .addons: app.push(.addons)
         case .catalogs: app.push(.catalogs)
         case .reload:
-            Task { await HomeModel.shared.reload() }
-            status = "Reloading catalogs…"
+            confirmReload = true
         }
     }
 
