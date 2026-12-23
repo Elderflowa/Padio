@@ -9,8 +9,38 @@ extension EnvironmentValues {
     }
 }
 
+struct AppTheme: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let bg: Color
+    let card: Color
+    let accent: Color
+
+    private static func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r / 255, green: g / 255, blue: b / 255) }
+
+    static let all: [AppTheme] = [
+        AppTheme(id: "black", name: "Black", bg: Color(white: 0.05), card: Color(white: 0.14), accent: c(92, 148, 255)),
+        AppTheme(id: "midnight", name: "Midnight", bg: c(8, 11, 26), card: c(22, 28, 56), accent: c(129, 140, 248)),
+        AppTheme(id: "ocean", name: "Ocean", bg: c(4, 20, 26), card: c(12, 44, 54), accent: c(34, 211, 238)),
+        AppTheme(id: "forest", name: "Forest", bg: c(7, 18, 11), card: c(18, 40, 26), accent: c(74, 175, 80)),
+        AppTheme(id: "sunset", name: "Sunset", bg: c(24, 11, 8), card: c(52, 26, 18), accent: c(255, 138, 61)),
+        AppTheme(id: "rose", name: "Rose", bg: c(24, 8, 16), card: c(52, 22, 38), accent: c(244, 114, 182)),
+        AppTheme(id: "violet", name: "Violet", bg: c(15, 8, 26), card: c(36, 22, 58), accent: c(168, 85, 247)),
+        AppTheme(id: "gold", name: "Gold", bg: c(20, 16, 6), card: c(46, 38, 14), accent: c(250, 204, 21)),
+    ]
+}
+
+final class ThemeStore: ObservableObject {
+    static let shared = ThemeStore()
+    @Published var currentId: String { didSet { UserDefaults.standard.set(currentId, forKey: "themeId") } }
+    init() { currentId = UserDefaults.standard.string(forKey: "themeId") ?? "black" }
+    var current: AppTheme { AppTheme.all.first { $0.id == currentId } ?? AppTheme.all[0] }
+}
+
 enum Theme {
-    static let accent = Color(red: 0.36, green: 0.58, blue: 1.0)
+    static var accent: Color { ThemeStore.shared.current.accent }
+    static var bg: Color { ThemeStore.shared.current.bg }
+    static var card: Color { ThemeStore.shared.current.card }
     static let green = Color(red: 0.30, green: 0.69, blue: 0.31)
     static let red = Color(red: 0.90, green: 0.29, blue: 0.25)
     static let blue = Color(red: 0.25, green: 0.55, blue: 0.95)

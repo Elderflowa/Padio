@@ -105,13 +105,34 @@ final class CatalogPrefs: ObservableObject {
     @Published var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "catalogOrder") } }
     @Published var hidden: [String] { didSet { UserDefaults.standard.set(hidden, forKey: "catalogHidden") } }
 
+    /// Custom display names, keyed by row id.
+    @Published var names: [String: String] { didSet { UserDefaults.standard.set(names, forKey: "catalogNames") } }
+    @Published var heroEnabled: Bool { didSet { UserDefaults.standard.set(heroEnabled, forKey: "heroEnabled") } }
+    @Published var heroIds: [String] { didSet { UserDefaults.standard.set(heroIds, forKey: "heroIds") } }
+
+    func title(_ row: HomeRow) -> String { names[row.id].flatMap { $0.isEmpty ? nil : $0 } ?? row.title }
+
+    func rename(_ id: String, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { names.removeValue(forKey: id) } else { names[id] = trimmed }
+    }
+
+    func toggleHero(_ id: String) {
+        if let i = heroIds.firstIndex(of: id) { heroIds.remove(at: i) }
+        else { heroIds.append(id); if heroIds.count > 2 { heroIds.removeFirst() } }
+    }
+
     init() {
+        names = (UserDefaults.standard.dictionary(forKey: "catalogNames") as? [String: String]) ?? [:]
+        heroEnabled = UserDefaults.standard.object(forKey: "heroEnabled") as? Bool ?? true
+        heroIds = UserDefaults.standard.stringArray(forKey: "heroIds") ?? []
         order = UserDefaults.standard.stringArray(forKey: "catalogOrder") ?? []
         hidden = UserDefaults.standard.stringArray(forKey: "catalogHidden") ?? []
     }
 
     func apply(_ rows: [HomeRow]) -> [HomeRow] {
         ordered(rows).filter { !hidden.contains($0.id) }
+            .map { HomeRow(id: $0.id, title: title($0), items: $0.items) }
     }
 
     func ordered(_ rows: [HomeRow]) -> [HomeRow] {

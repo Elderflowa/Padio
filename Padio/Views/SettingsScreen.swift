@@ -17,7 +17,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         ZStack {
-            Color(white: 0.05).ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18 * u) {
                 Text("Settings")
                     .font(.system(size: 64 * u, weight: .bold))

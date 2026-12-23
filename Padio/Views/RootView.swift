@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var app: AppState
+    @ObservedObject private var themes = ThemeStore.shared
 
     var body: some View {
         GeometryReader { geo in
@@ -26,6 +27,7 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .id(themes.currentId)
     }
 
     @ViewBuilder private var content: some View {
@@ -53,9 +55,12 @@ struct RootView: View {
 /// The phone always shows the touch companion app; the TV UI lives on the monitor.
 struct PhoneRoot: View {
     @ObservedObject private var app = AppState.shared
+    @ObservedObject private var themes = ThemeStore.shared
 
     var body: some View {
         PhoneApp()
+            .id(themes.currentId)
+            .tint(themes.current.accent)
             .environmentObject(app)
             .preferredColorScheme(.dark)
     }

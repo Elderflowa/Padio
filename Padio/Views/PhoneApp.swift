@@ -115,7 +115,7 @@ struct MonitorCard: View {
             }
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.14)))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
         .padding(.horizontal)
     }
 }
@@ -138,11 +138,30 @@ struct PhoneBrowse: View {
     let open: (MediaItem) -> Void
     @EnvironmentObject var app: AppState
     @ObservedObject private var home = HomeModel.shared
+    @ObservedObject private var prefs = CatalogPrefs.shared
+
+    /// Items from the chosen hero catalogs, interleaved, that have artwork.
+    private var heroItems: [MediaItem] {
+        let rows = prefs.heroIds.compactMap { id in home.allRows.first { $0.id == id } }
+        let lists = rows.map { $0.items.filter { $0.background != nil || $0.poster != nil }.prefix(6) }
+        var out: [MediaItem] = []
+        var seen = Set<String>()
+        for i in 0..<6 {
+            for list in lists where i < list.count {
+                let item = list[list.startIndex + i]
+                if seen.insert(item.id).inserted { out.append(item) }
+            }
+        }
+        return out
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 22) {
+                    if prefs.heroEnabled, !heroItems.isEmpty {
+                        PhoneHero(items: heroItems, open: open)
+                    }
                     if app.externalConnected { MonitorCard() }
                     if home.rows.isEmpty {
                         Text(home.loading ? "Loading…" : "Nothing to show. Pull down to reload.")
@@ -166,6 +185,7 @@ struct PhoneBrowse: View {
                 .padding(.vertical)
             }
             .navigationTitle("Padio")
+            .toolbar(prefs.heroEnabled && !heroItems.isEmpty ? .hidden : .automatic, for: .navigationBar)
             .refreshable { await home.reload() }
         }
         .task { await home.loadIfNeeded() }
@@ -292,7 +312,7 @@ struct PhoneDetailView: View {
                         Image(systemName: "play.circle")
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.14)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                 }
                 .buttonStyle(.plain)
             }
@@ -345,107 +365,60 @@ struct PhoneStreamsView: View {
     }
 }
 
-// MARK: - Settings
 
-struct PhoneSettings: View {
-    @EnvironmentObject var app: AppState
-    @ObservedObject private var settings = Settings.shared
-    @ObservedObject private var addons = AddonStore.shared
-    @ObservedObject private var prefs = CatalogPrefs.shared
-    @ObservedObject private var home = HomeModel.shared
-    @State private var status = ""
-    @State private var busy = false
-    @State private var newAddon = ""
-    @State private var addonStatus = ""
-    @State private var importing = false
+// MARK: - Hero
+
+struct PhoneHero: View {
+    let items: [MediaItem]
+    let open: (MediaItem) -> Void
+    @State private var index = 0
+    private let timer = Timer.publish(every: 7, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(header: Text("Torbox")) {
-                    SecureField("Torbox API key", text: $settings.torboxKey)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
-                Section(header: Text("Jellyfin")) {
-                    TextField("Server (http://192.168.1.10:8096)", text: $settings.jellyfinURL)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    TextField("Username", text: $settings.jellyfinUser)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Password", text: $settings.jellyfinPassword)
-                    Button(busy ? "Signing in…" : "Sign in") {
-                        busy = true
-                        settings.jellyfinToken = ""
-                        Task {
-                            let error = await JellyfinClient.signIn()
-                            status = error ?? "Signed in"
-                            busy = false
-                            if error == nil { await home.reload() }
+        TabView(selection: $index) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                ZStack(alignment: .bottomLeading) {
+                    GeometryReader { geo in
+                        RemoteImage(url: item.background ?? item.poster)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                    }
+                    LinearGradient(colors: [.clear, Theme.bg.opacity(0.55), Theme.bg], startPoint: .center, endPoint: .bottom)
+                    LinearGradient(colors: [Theme.bg.opacity(0.5), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.25))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(item.name)
+                            .font(.system(size: 32, weight: .heavy))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                        let meta = [item.type == "series" ? "Series" : "Movie", item.year, item.rating.map { "★ \($0)" }]
+                            .compactMap { $0 }.joined(separator: "  ·  ")
+                        Text(meta).font(.subheadline.weight(.medium)).foregroundColor(.white.opacity(0.8))
+                        if let overview = item.overview {
+                            Text(overview).font(.footnote).foregroundColor(.white.opacity(0.7)).lineLimit(2)
                         }
-                    }
-                    .disabled(busy || !settings.jellyfinConfigured)
-                    if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
-                }
-                Section(header: Text("Addons"), footer: Text("Stremio addons. Earlier ones are asked first. Edit to reorder or delete.")) {
-                    ForEach($addons.addons) { $addon in
-                        Toggle(isOn: $addon.enabled) {
-                            VStack(alignment: .leading) {
-                                Text(addon.name)
-                                Text(addon.url).font(.caption2).foregroundColor(.secondary).lineLimit(1)
-                            }
+                        Button { open(item) } label: {
+                            Label("Play", systemImage: "play.fill")
+                                .font(.headline)
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 28).padding(.vertical, 11)
+                                .background(Capsule().fill(Color.white))
                         }
+                        .padding(.top, 4)
                     }
-                    .onMove { addons.addons.move(fromOffsets: $0, toOffset: $1) }
-                    .onDelete { addons.addons.remove(atOffsets: $0) }
-                    TextField("Addon URL (manifest or stremio://)", text: $newAddon)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    Button("Add addon") {
-                        let url = newAddon
-                        addonStatus = "Adding…"
-                        Task {
-                            let error = await addons.add(url)
-                            addonStatus = error ?? "Added"
-                            if error == nil { newAddon = ""; await home.reload() }
-                        }
-                    }
-                    .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("Import from Nuvio (.json)") { importing = true }
-                    if !addonStatus.isEmpty { Text(addonStatus).font(.footnote).foregroundColor(.secondary) }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 44)
                 }
-                Section(header: Text("Home rows"), footer: Text("Switch rows off, or drag them (Edit) to reorder.")) {
-                    ForEach(prefs.ordered(home.allRows)) { row in
-                        Toggle(row.title, isOn: Binding(
-                            get: { !prefs.hidden.contains(row.id) },
-                            set: { _ in prefs.toggle(row.id); home.applyPrefs() }
-                        ))
-                    }
-                    .onMove { source, destination in
-                        var ids = prefs.ordered(home.allRows).map { $0.id }
-                        ids.move(fromOffsets: source, toOffset: destination)
-                        prefs.order = ids
-                        home.applyPrefs()
-                    }
-                }
-                Section {
-                    Button("Reload catalogs") { Task { await home.reload() } }
-                }
-            }
-            .navigationTitle("Settings")
-            .toolbar { EditButton() }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText, .data]) { result in
-                switch result {
-                case .success(let url):
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url) {
-                        addonStatus = addons.importJSON(data)
-                        Task { await home.reload() }
-                    } else {
-                        addonStatus = "Couldn't read that file"
-                    }
-                case .failure(let error):
-                    addonStatus = error.localizedDescription
-                }
+                .contentShape(Rectangle())
+                .onTapGesture { open(item) }
+                .tag(i)
             }
         }
+        .tabViewStyle(.page(indexDisplayMode: .always))
+        .frame(height: 520)
+        .onReceive(timer) { _ in
+            guard items.count > 1 else { return }
+            withAnimation { index = (index + 1) % items.count }
+        }
+        .onChange(of: items.count) { _ in index = 0 }
     }
 }

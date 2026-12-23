@@ -12,7 +12,7 @@ struct AddonsScreen: View {
 
     var body: some View {
         ZStack {
-            Color(white: 0.05).ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14 * u) {
                 Text("Addons").font(.system(size: 64 * u, weight: .bold)).foregroundColor(.white)
                 Text("Stremio addons provide catalogs, metadata and streams. Earlier addons are asked first.")
@@ -125,7 +125,7 @@ struct CatalogsScreen: View {
 
     var body: some View {
         ZStack {
-            Color(white: 0.05).ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14 * u) {
                 Text("Home rows").font(.system(size: 64 * u, weight: .bold)).foregroundColor(.white)
                 if rows.isEmpty {
@@ -136,7 +136,7 @@ struct CatalogsScreen: View {
                         VStack(spacing: 12 * u) {
                             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                                 HStack {
-                                    Text(row.title).font(.system(size: 30 * u, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                                    Text(prefs.title(row)).font(.system(size: 30 * u, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                                     Spacer()
                                     let visible = !prefs.hidden.contains(row.id)
                                     Text(visible ? "SHOWN" : "HIDDEN")
@@ -198,7 +198,7 @@ struct SearchScreen: View {
 
     var body: some View {
         ZStack {
-            Color(white: 0.05).ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16 * u) {
                 Text(query.isEmpty ? "Search" : "Results for “\(query)”")
                     .font(.system(size: 56 * u, weight: .bold)).foregroundColor(.white).lineLimit(1)

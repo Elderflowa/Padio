@@ -1,0 +1,335 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - Menu building blocks
+
+struct SettingsCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(RoundedRectangle(cornerRadius: 26).fill(Theme.card))
+    }
+}
+
+struct SettingsRowLabel: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(Theme.accent)
+                .frame(width: 46, height: 46)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.accent.opacity(0.18)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
+                Text(subtitle).font(.system(size: 14)).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.leading)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(.white.opacity(0.3))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    func settingsPage() -> some View {
+        self.scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
+    }
+}
+
+// MARK: - Main menu
+
+struct PhoneSettings: View {
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    SettingsCard {
+                        NavigationLink { AddonsSettings() } label: {
+                            SettingsRowLabel(icon: "puzzlepiece.extension.fill", title: "Addons", subtitle: "Stremio addons, home rows and names")
+                        }
+                        Divider().padding(.leading, 78)
+                        NavigationLink { IntegrationsSettings() } label: {
+                            SettingsRowLabel(icon: "link", title: "Integrations", subtitle: "Jellyfin and Torbox")
+                        }
+                    }
+                    SettingsCard {
+                        NavigationLink { GeneralSettings() } label: {
+                            SettingsRowLabel(icon: "slider.horizontal.3", title: "General", subtitle: "Home layout, theme and reload")
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle("Settings")
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Addons
+
+struct AddonsSettings: View {
+    @ObservedObject private var addons = AddonStore.shared
+    @ObservedObject private var prefs = CatalogPrefs.shared
+    @ObservedObject private var home = HomeModel.shared
+    @State private var newAddon = ""
+    @State private var status = ""
+    @State private var importing = false
+    @State private var renaming: HomeRow?
+    @State private var renameText = ""
+
+    var body: some View {
+        Form {
+            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit to reorder or delete.")) {
+                ForEach($addons.addons) { $addon in
+                    Toggle(isOn: $addon.enabled) {
+                        VStack(alignment: .leading) {
+                            Text(addon.name)
+                            Text(addon.url).font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                .onMove { addons.addons.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { addons.addons.remove(atOffsets: $0) }
+                .listRowBackground(Theme.card)
+                TextField("Addon URL (manifest or stremio://)", text: $newAddon)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .listRowBackground(Theme.card)
+                Button("Add addon") {
+                    let url = newAddon
+                    status = "Adding…"
+                    Task {
+                        let error = await addons.add(url)
+                        status = error ?? "Added"
+                        if error == nil { newAddon = ""; await home.reload() }
+                    }
+                }
+                .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
+                .listRowBackground(Theme.card)
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary).listRowBackground(Theme.card) }
+            }
+            Section(header: Text("Home rows"), footer: Text("Switch rows off, drag to reorder (Edit) or tap the pencil to rename. Names show on the phone and the monitor.")) {
+                ForEach(prefs.ordered(home.allRows)) { row in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(prefs.title(row))
+                            if prefs.title(row) != row.title {
+                                Text(row.title).font(.caption2).foregroundColor(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button {
+                            renameText = prefs.names[row.id] ?? row.title
+                            renaming = row
+                        } label: { Image(systemName: "pencil") }
+                            .buttonStyle(.borderless)
+                        Toggle("", isOn: Binding(
+                            get: { !prefs.hidden.contains(row.id) },
+                            set: { _ in prefs.toggle(row.id); home.applyPrefs() }
+                        )).labelsHidden()
+                    }
+                }
+                .onMove { source, destination in
+                    var ids = prefs.ordered(home.allRows).map { $0.id }
+                    ids.move(fromOffsets: source, toOffset: destination)
+                    prefs.order = ids
+                    home.applyPrefs()
+                }
+                .listRowBackground(Theme.card)
+            }
+        }
+        .settingsPage()
+        .navigationTitle("Addons")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                EditButton()
+                Button { importing = true } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(Theme.accent.opacity(0.22)))
+                }
+            }
+        }
+        .alert("Rename row", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Save") {
+                if let row = renaming { prefs.rename(row.id, to: renameText); home.applyPrefs() }
+                renaming = nil
+            }
+            Button("Reset") {
+                if let row = renaming { prefs.rename(row.id, to: ""); home.applyPrefs() }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText, .data]) { result in
+            switch result {
+            case .success(let url):
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    status = addons.importJSON(data)
+                    Task { await home.reload() }
+                } else { status = "Couldn't read that file" }
+            case .failure(let error):
+                status = error.localizedDescription
+            }
+        }
+    }
+}
+
+// MARK: - Integrations
+
+struct IntegrationsSettings: View {
+    @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var home = HomeModel.shared
+    @State private var status = ""
+    @State private var busy = false
+
+    var body: some View {
+        Form {
+            Section(header: Text("Jellyfin")) {
+                TextField("Server (http://192.168.1.10:8096)", text: $settings.jellyfinURL)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                TextField("Username", text: $settings.jellyfinUser)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Password", text: $settings.jellyfinPassword)
+                Button(busy ? "Signing in…" : "Sign in") {
+                    busy = true
+                    settings.jellyfinToken = ""
+                    Task {
+                        let error = await JellyfinClient.signIn()
+                        status = error ?? "Signed in"
+                        busy = false
+                        if error == nil { await home.reload() }
+                    }
+                }
+                .disabled(busy || !settings.jellyfinConfigured)
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
+            }
+            .listRowBackground(Theme.card)
+            Section(header: Text("Torbox")) {
+                SecureField("Torbox API key", text: $settings.torboxKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            .listRowBackground(Theme.card)
+        }
+        .settingsPage()
+        .navigationTitle("Integrations")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - General
+
+struct GeneralSettings: View {
+    @ObservedObject private var home = HomeModel.shared
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                SettingsCard {
+                    NavigationLink { HomeLayoutSettings() } label: {
+                        SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home Layout", subtitle: "Hero banner and its catalogs")
+                    }
+                    Divider().padding(.leading, 78)
+                    NavigationLink { ThemeSettings() } label: {
+                        SettingsRowLabel(icon: "paintpalette.fill", title: "Theme", subtitle: "Colors for the whole app")
+                    }
+                    Divider().padding(.leading, 78)
+                    Button { Task { await home.reload() } } label: {
+                        SettingsRowLabel(icon: "arrow.clockwise", title: "Reload catalogs", subtitle: home.loading ? "Loading…" : "Fetch everything again")
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("General")
+        .navigationBarTitleDisplayMode(.inline)
+        .buttonStyle(.plain)
+    }
+}
+
+struct HomeLayoutSettings: View {
+    @ObservedObject private var prefs = CatalogPrefs.shared
+    @ObservedObject private var home = HomeModel.shared
+
+    var body: some View {
+        Form {
+            Section(footer: Text("The hero banner shows at the top of Browse on the phone. The monitor layout isn't affected.")) {
+                Toggle("Hero section", isOn: $prefs.heroEnabled)
+            }
+            .listRowBackground(Theme.card)
+            if prefs.heroEnabled {
+                Section(header: Text("Hero catalogs"), footer: Text("Pick up to two. Picking a third replaces the oldest.")) {
+                    if home.allRows.isEmpty { Text("No catalogs loaded yet").foregroundColor(.secondary) }
+                    ForEach(home.allRows) { row in
+                        Button {
+                            prefs.toggleHero(row.id)
+                        } label: {
+                            HStack {
+                                Text(prefs.title(row)).foregroundColor(.white)
+                                Spacer()
+                                if prefs.heroIds.contains(row.id) {
+                                    Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.accent)
+                                } else {
+                                    Image(systemName: "circle").foregroundColor(.white.opacity(0.3))
+                                }
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Theme.card)
+            }
+        }
+        .settingsPage()
+        .navigationTitle("Home Layout")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct ThemeSettings: View {
+    @ObservedObject private var themes = ThemeStore.shared
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                ForEach(AppTheme.all) { theme in
+                    Button { themes.currentId = theme.id } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Circle().fill(theme.accent).frame(width: 22, height: 22)
+                                RoundedRectangle(cornerRadius: 6).fill(theme.card).frame(width: 40, height: 22)
+                                Spacer()
+                                if themes.currentId == theme.id {
+                                    Image(systemName: "checkmark.circle.fill").foregroundColor(theme.accent)
+                                }
+                            }
+                            Text(theme.name).font(.headline).foregroundColor(.white)
+                        }
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 18).fill(theme.bg))
+                        .overlay(RoundedRectangle(cornerRadius: 18)
+                            .stroke(themes.currentId == theme.id ? theme.accent : Color.white.opacity(0.12), lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
