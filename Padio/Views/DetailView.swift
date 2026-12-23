@@ -17,14 +17,24 @@ final class DetailModel: ObservableObject {
 
     func load() async {
         if item.source == .stremio {
-            let (meta, eps) = await StremioClient.details(for: item)
+            let (meta, eps) = await AddonClient.details(for: item)
             item = meta
             episodes = eps
-        } else if item.isSeries {
-            episodes = await JellyfinClient.episodes(seriesId: item.id)
+        } else {
+            if item.overview == nil, let full = await JellyfinClient.details(id: item.id) {
+                var merged = item
+                merged.overview = full.overview
+                if merged.year == nil { merged.year = full.year }
+                item = merged
+            }
+            if item.isSeries { episodes = await JellyfinClient.episodes(seriesId: item.id) }
         }
         seasons = Array(Set(episodes.map { $0.season })).sorted()
         if let firstReal = seasons.firstIndex(where: { $0 > 0 }) { seasonIndex = firstReal }
+        if let resume = item.resumeEpisode, let si = seasons.firstIndex(of: resume.season) {
+            seasonIndex = si
+            epIndex = seasonEpisodes.firstIndex(where: { $0.id == resume.id }) ?? 0
+        }
         loading = false
     }
 }
@@ -57,12 +67,10 @@ struct DetailView: View {
             .padding(.vertical, 70 * u)
             VStack {
                 Spacer()
-                HStack(spacing: 40 * u) {
-                    Hint(key: "A", color: Theme.green, text: "Play")
-                    Hint(key: "B", color: Theme.red, text: "Back")
-                    if model.item.isSeries { Hint(key: "LB RB", color: nil, text: "Season") }
-                }
-                .padding(.bottom, 40 * u)
+                HintBar(items: model.item.isSeries
+                        ? [("A", Theme.green, "Play"), ("B", Theme.red, "Back"), ("D-pad ▲▼", nil, "Episode"), ("LB RB", nil, "Season")]
+                        : [("A", Theme.green, "Play"), ("B", Theme.red, "Back")])
+                    .padding(.bottom, 40 * u)
             }
         }
         .onReceive(app.input) { handle($0) }

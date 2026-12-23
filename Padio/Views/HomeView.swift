@@ -22,11 +22,8 @@ struct HomeView: View {
                 } else {
                     rowsView
                 }
-                HStack(spacing: 40 * u) {
-                    Hint(key: "A", color: Theme.green, text: "Open")
-                    Hint(key: "Y", color: Theme.yellow, text: "Reload")
-                    Hint(key: "☰", color: nil, text: "Settings")
-                }
+                HintBar(items: [("A", Theme.green, "Open"), ("X", Theme.blue, "Search"),
+                                ("Y", Theme.yellow, "Reload"), ("☰", nil, "Settings"), ("D-pad", nil, "Browse")])
                 .padding(.horizontal, 80 * u)
                 .padding(.vertical, 22 * u)
             }
@@ -39,7 +36,9 @@ struct HomeView: View {
         switch action {
         case .up, .down, .left, .right: model.move(action)
         case .a:
-            if let item = model.selected { app.push(.detail(item)) }
+            guard let item = model.selected else { return }
+            if let episode = item.resumeEpisode { app.play(item, episode: episode) } else { app.push(.detail(item)) }
+        case .x: app.push(.search)
         case .y: Task { await model.reload() }
         case .menu: app.push(.settings)
         default: break

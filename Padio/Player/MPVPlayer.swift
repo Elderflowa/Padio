@@ -48,7 +48,7 @@ final class MPVPlayer: ObservableObject {
 
     // MARK: - Lifecycle
 
-    func play(_ url: URL) {
+    func play(_ url: URL, start: Double? = nil) {
         stop()
         errorText = nil
         isLoading = true
@@ -56,6 +56,7 @@ final class MPVPlayer: ObservableObject {
         position = 0
         duration = 0
         setup()
+        if let mpv { mpv_set_property_string(mpv, "start", start.map { String(Int($0)) } ?? "none") }
         command(["loadfile", url.absoluteString, "replace"])
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self, self.mpv != nil else { return }

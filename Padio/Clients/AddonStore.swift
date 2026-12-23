@@ -1,0 +1,109 @@
+import Foundation
+
+struct Addon: Codable, Identifiable, Hashable {
+    var url: String      // manifest URL
+    var name: String
+    var enabled = true
+    var id: String { url }
+}
+
+/// The user's installed Stremio addons (manifest URLs), in priority order.
+final class AddonStore: ObservableObject {
+    static let shared = AddonStore()
+    private let key = "addons"
+
+    @Published var addons: [Addon] { didSet { save() } }
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let saved = try? JSONDecoder().decode([Addon].self, from: data), !saved.isEmpty {
+            addons = saved
+        } else {
+            addons = [
+                Addon(url: "https://v3-cinemeta.strem.io/manifest.json", name: "Cinemeta"),
+                Addon(url: "https://torrentio.strem.fun/manifest.json", name: "Torrentio"),
+            ]
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(addons) { UserDefaults.standard.set(data, forKey: key) }
+    }
+
+    static func normalize(_ input: String) -> String {
+        var url = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if url.hasPrefix("stremio://") { url = "https://" + url.dropFirst("stremio://".count) }
+        if !url.contains("://") { url = "https://" + url }
+        if !url.hasSuffix("manifest.json") {
+            while url.hasSuffix("/") { url.removeLast() }
+            url += "/manifest.json"
+        }
+        return url
+    }
+
+    /// Fetches the manifest and installs the addon. Returns an error message or nil.
+    func add(_ input: String) async -> String? {
+        let url = Self.normalize(input)
+        if addons.contains(where: { $0.url == url }) { return "Already installed" }
+        guard let manifest = await AddonClient.manifest(for: Addon(url: url, name: "")) else {
+            return "Couldn't read that addon's manifest"
+        }
+        await MainActor.run {
+            addons.append(Addon(url: url, name: manifest.name ?? URL(string: url)?.host ?? "Addon"))
+        }
+        return nil
+    }
+
+    func remove(at index: Int) {
+        guard addons.indices.contains(index) else { return }
+        addons.remove(at: index)
+    }
+
+    func move(_ index: Int, by delta: Int) -> Int {
+        let target = index + delta
+        guard addons.indices.contains(index), addons.indices.contains(target) else { return index }
+        addons.swapAt(index, target)
+        return target
+    }
+
+    func toggle(at index: Int) {
+        guard addons.indices.contains(index) else { return }
+        addons[index].enabled.toggle()
+    }
+}
+
+/// Which home rows are shown, and in what order.
+final class CatalogPrefs: ObservableObject {
+    static let shared = CatalogPrefs()
+    @Published var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "catalogOrder") } }
+    @Published var hidden: [String] { didSet { UserDefaults.standard.set(hidden, forKey: "catalogHidden") } }
+
+    init() {
+        order = UserDefaults.standard.stringArray(forKey: "catalogOrder") ?? []
+        hidden = UserDefaults.standard.stringArray(forKey: "catalogHidden") ?? []
+    }
+
+    func apply(_ rows: [HomeRow]) -> [HomeRow] {
+        ordered(rows).filter { !hidden.contains($0.id) }
+    }
+
+    func ordered(_ rows: [HomeRow]) -> [HomeRow] {
+        rows.enumerated().sorted { a, b in
+            let ia = order.firstIndex(of: a.element.id) ?? (order.count + a.offset)
+            let ib = order.firstIndex(of: b.element.id) ?? (order.count + b.offset)
+            return ia < ib
+        }.map { $0.element }
+    }
+
+    func toggle(_ id: String) {
+        if let index = hidden.firstIndex(of: id) { hidden.remove(at: index) } else { hidden.append(id) }
+    }
+
+    /// Moves a row within the full (unfiltered) list and stores that order.
+    func move(_ id: String, by delta: Int, in rows: [HomeRow]) {
+        var ids = ordered(rows).map { $0.id }
+        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + delta) else { return }
+        ids.swapAt(index, index + delta)
+        order = ids
+    }
+}

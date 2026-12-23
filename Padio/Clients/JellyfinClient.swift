@@ -18,10 +18,14 @@ enum JellyfinClient {
         let ParentIndexNumber: Int?
         let SeriesId: String?
         let SeriesName: String?
+        let userData: Progress?
+
+        struct Progress: Decodable { let PlaybackPositionTicks: Int64? }
 
         enum CodingKeys: String, CodingKey {
             case Id, Name, kind = "Type", Overview, ProductionYear, CommunityRating
             case IndexNumber, ParentIndexNumber, SeriesId, SeriesName
+            case userData = "UserData"
         }
     }
 
@@ -87,24 +91,69 @@ enum JellyfinClient {
         return await signIn() == nil
     }
 
-    private static func media(_ item: Item) -> MediaItem {
+    private static func media(_ item: Item, resume: Bool = false) -> MediaItem {
         let isEpisode = item.kind == "Episode"
-        let type = (item.kind == "Series" || item.kind == "Season") ? "series" : "movie"
-        let imageId = isEpisode ? (item.SeriesId ?? item.Id) : item.Id
+        let seriesId = (isEpisode || item.kind == "Season") ? item.SeriesId : nil
+        let id = seriesId ?? item.Id
+        let isSeries = item.kind == "Series" || seriesId != nil
         func image(_ kind: String, _ height: Int) -> URL? {
-            URL(string: "\(base)/Items/\(imageId)/Images/\(kind)?fillHeight=\(height)&quality=90")
+            URL(string: "\(base)/Items/\(id)/Images/\(kind)?fillHeight=\(height)&quality=90")
         }
-        return MediaItem(
-            id: item.Id,
+        var result = MediaItem(
+            id: id,
             source: .jellyfin,
-            type: type,
-            name: isEpisode ? (item.SeriesName ?? item.Name ?? "") : (item.Name ?? ""),
+            type: isSeries ? "series" : "movie",
+            name: seriesId != nil ? (item.SeriesName ?? item.Name ?? "") : (item.Name ?? ""),
             poster: image("Primary", 600),
             background: image("Backdrop", 1080) ?? image("Primary", 1080),
-            overview: item.Overview,
+            overview: isEpisode ? nil : item.Overview,
             year: item.ProductionYear.map(String.init),
             rating: item.CommunityRating.map { String(format: "%.1f", $0) }
         )
+        if resume {
+            if isEpisode {
+                result.resumeEpisode = Episode(
+                    id: item.Id,
+                    season: item.ParentIndexNumber ?? 1,
+                    number: item.IndexNumber ?? 0,
+                    title: item.Name ?? "Episode",
+                    overview: item.Overview
+                )
+            }
+            if let ticks = item.userData?.PlaybackPositionTicks, ticks > 0 {
+                result.resumeSeconds = Double(ticks) / 10_000_000
+            }
+        }
+        return result
+    }
+
+    private static func unique(_ items: [MediaItem]) -> [MediaItem] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Full details (overview etc.) for one item, used when the list entry had none.
+    static func details(id: String) async -> MediaItem? {
+        guard await ensureSignedIn() else { return nil }
+        guard let item = await get(Item.self, "/Users/\(settings.jellyfinUserId)/Items/\(id)") else { return nil }
+        return media(item)
+    }
+
+    static func search(_ query: String) async -> [MediaItem] {
+        guard settings.jellyfinConfigured, await ensureSignedIn() else { return [] }
+        let term = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        let path = "/Users/\(settings.jellyfinUserId)/Items?SearchTerm=\(term)&Recursive=true&IncludeItemTypes=Movie,Series&Limit=30&Fields=Overview"
+        guard let response = await get(ItemsResponse.self, path), let items = response.Items else { return [] }
+        return unique(items.map { media($0) })
+    }
+
+    static func reportStopped(itemId: String, seconds: Double) async {
+        guard settings.jellyfinConfigured, !settings.jellyfinToken.isEmpty else { return }
+        let body = try? JSONSerialization.data(withJSONObject: [
+            "ItemId": itemId, "PositionTicks": Int64(max(seconds, 0) * 10_000_000),
+        ])
+        guard let request = makeRequest("/Sessions/Playing/Stopped", method: "POST", body: body) else { return }
+        _ = try? await URLSession.shared.data(for: request)
     }
 
     /// Continue watching plus the latest items of every library.
@@ -114,13 +163,13 @@ enum JellyfinClient {
         var rows: [HomeRow] = []
         if let resume = await get(ItemsResponse.self, "/Users/\(user)/Items/Resume?Limit=16&MediaTypes=Video&Fields=Overview"),
            let items = resume.Items, !items.isEmpty {
-            rows.append(HomeRow(id: "jf-resume", title: "Jellyfin · Continue watching", items: items.map(media)))
+            rows.append(HomeRow(id: "jf-resume", title: "Jellyfin · Continue watching", items: unique(items.map { media($0, resume: true) })))
         }
         if let views = await get(ItemsResponse.self, "/Users/\(user)/Views"), let libraries = views.Items {
             for library in libraries {
                 guard let latest = await get([Item].self, "/Users/\(user)/Items/Latest?ParentId=\(library.Id)&Limit=20&Fields=Overview"),
                       !latest.isEmpty else { continue }
-                rows.append(HomeRow(id: "jf-\(library.Id)", title: "Jellyfin · \(library.Name ?? "Library")", items: latest.map(media)))
+                rows.append(HomeRow(id: "jf-\(library.Id)", title: "Jellyfin · \(library.Name ?? "Library")", items: unique(latest.map { media($0) })))
             }
         }
         return rows

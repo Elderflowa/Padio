@@ -34,6 +34,7 @@ struct PlayerScreen: View {
     @Environment(\.u) private var u
     @State private var lastInteraction = Date()
     @State private var now = Date()
+    @State private var lastSave = Date()
 
     private var controlsVisible: Bool {
         player.isPaused || now.timeIntervalSince(lastInteraction) < 4
@@ -62,10 +63,24 @@ struct PlayerScreen: View {
             if controlsVisible { overlay }
         }
         .animation(.easeOut(duration: 0.15), value: controlsVisible)
-        .onAppear { player.play(request.url) }
-        .onDisappear { player.stop() }
+        .onAppear {
+            player.play(request.url, start: request.startAt)
+            if let start = request.startAt { app.showToast("Resuming from \(formatTime(start))") }
+        }
+        .onDisappear {
+            let position = player.position, duration = player.duration
+            ProgressStore.save(request.progressKey, position: position, duration: duration)
+            if let id = request.jellyfinItemId { Task { await JellyfinClient.reportStopped(itemId: id, seconds: position) } }
+            player.stop()
+        }
         .onReceive(app.input) { handle($0) }
-        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { now = $0 }
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) {
+            now = $0
+            if $0.timeIntervalSince(lastSave) > 10, player.duration > 0 {
+                lastSave = $0
+                ProgressStore.save(request.progressKey, position: player.position, duration: player.duration)
+            }
+        }
     }
 
     private func handle(_ action: PadAction) {
@@ -107,7 +122,9 @@ struct PlayerScreen: View {
                 }
             Spacer()
             VStack(spacing: 22 * u) {
-                if player.isPaused { legend }
+                if player.isPaused { legend } else {
+                    HintBar(items: [("A", Theme.green, "Pause"), ("B", Theme.red, "Back"), ("LB RB", nil, "±10s")])
+                }
                 HStack(spacing: 20 * u) {
                     Text(formatTime(player.position)).font(.system(size: 26 * u, weight: .medium))
                     ProgressView(value: min(player.position, max(player.duration, 1)), total: max(player.duration, 1))

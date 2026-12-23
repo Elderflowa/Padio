@@ -3,6 +3,8 @@ import SwiftUI
 final class HomeModel: ObservableObject {
     static let shared = HomeModel()
 
+    /// Every row that could be shown (before hiding/ordering).
+    @Published var allRows: [HomeRow] = []
     @Published var rows: [HomeRow] = []
     @Published var row = 0
     @Published var col = 0
@@ -19,29 +21,25 @@ final class HomeModel: ObservableObject {
         await reload()
     }
 
+    @MainActor
     func reload() async {
         loading = true
-        async let movies = StremioClient.catalog(type: "movie", id: "top")
-        async let series = StremioClient.catalog(type: "series", id: "top")
-        async let topMovies = StremioClient.catalog(type: "movie", id: "imdbRating")
-        async let topSeries = StremioClient.catalog(type: "series", id: "imdbRating")
         async let jellyfin = JellyfinClient.homeRows()
-
-        var all: [HomeRow] = await jellyfin
-        let lists: [(String, String, [MediaItem])] = [
-            ("pm", "Popular movies", await movies),
-            ("ps", "Popular series", await series),
-            ("tm", "Top rated movies", await topMovies),
-            ("ts", "Top rated series", await topSeries),
-        ]
-        for (id, title, items) in lists where !items.isEmpty {
-            all.append(HomeRow(id: id, title: title, items: items))
-        }
-        rows = all
+        async let addons = AddonClient.catalogRows()
+        let fetched = await jellyfin + addons
+        allRows = fetched
+        applyPrefs()
         row = 0
         col = 0
         loaded = true
         loading = false
+    }
+
+    /// Re-applies hidden/ordered preferences without refetching.
+    func applyPrefs() {
+        rows = CatalogPrefs.shared.apply(allRows)
+        row = min(row, max(rows.count - 1, 0))
+        col = min(col, max((rows.isEmpty ? 0 : rows[row].items.count) - 1, 0))
     }
 
     func move(_ action: PadAction) {

@@ -1,15 +1,58 @@
 import Foundation
 
-/// Cinemeta for catalogs/metadata, Torrentio (with the Torbox key) for streams.
-enum StremioClient {
-    private static let cinemeta = "https://v3-cinemeta.strem.io"
-    private static let torrentio = "https://torrentio.strem.fun"
+struct AddonManifest: Decodable {
+    struct Resource: Decodable {
+        let name: String
+        let types: [String]?
+        let idPrefixes: [String]?
+
+        private enum Keys: String, CodingKey { case name, types, idPrefixes }
+
+        init(from decoder: Decoder) throws {
+            if let single = try? decoder.singleValueContainer().decode(String.self) {
+                name = single; types = nil; idPrefixes = nil
+            } else {
+                let c = try decoder.container(keyedBy: Keys.self)
+                name = try c.decode(String.self, forKey: .name)
+                types = try c.decodeIfPresent([String].self, forKey: .types)
+                idPrefixes = try c.decodeIfPresent([String].self, forKey: .idPrefixes)
+            }
+        }
+    }
+    struct Extra: Decodable { let name: String; let isRequired: Bool? }
+    struct Catalog: Decodable {
+        let type: String
+        let id: String
+        let name: String?
+        let extra: [Extra]?
+        var requiresExtra: Bool { (extra ?? []).contains { $0.isRequired == true } }
+        var supportsSearch: Bool { (extra ?? []).contains { $0.name == "search" } }
+    }
+
+    let name: String?
+    let types: [String]?
+    let idPrefixes: [String]?
+    let resources: [Resource]?
+    let catalogs: [Catalog]?
+
+    func supports(_ resource: String, type: String, id: String) -> Bool {
+        guard let entry = resources?.first(where: { $0.name == resource }) else { return false }
+        let types = entry.types ?? self.types ?? []
+        guard types.contains(type) else { return false }
+        let prefixes = entry.idPrefixes ?? idPrefixes ?? []
+        return prefixes.isEmpty || prefixes.contains { id.hasPrefix($0) }
+    }
+}
+
+/// Generic Stremio addon protocol client.
+enum AddonClient {
+    private static var cache: [String: AddonManifest] = [:]
 
     private struct CatalogResponse: Decodable { let metas: [Meta]? }
     private struct MetaResponse: Decodable { let meta: Meta? }
     private struct StreamResponse: Decodable { let streams: [Stream]? }
 
-    private struct Meta: Decodable {
+    fileprivate struct Meta: Decodable {
         let id: String
         let type: String?
         let name: String?
@@ -21,7 +64,7 @@ enum StremioClient {
         let videos: [Video]?
     }
 
-    private struct Video: Decodable {
+    fileprivate struct Video: Decodable {
         let id: String?
         let season: Int?
         let episode: Int?
@@ -31,22 +74,46 @@ enum StremioClient {
         let overview: String?
     }
 
-    private struct Stream: Decodable {
+    fileprivate struct Stream: Decodable {
         let name: String?
         let title: String?
         let description: String?
         let url: String?
     }
 
-    private static func fetch<T: Decodable>(_ type: T.Type, _ urlString: String) async throws -> T {
-        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 25
-        let (data, _) = try await URLSession.shared.data(for: request)
-        return try JSONDecoder().decode(T.self, from: data)
+    /// Base URL for resource requests. Torrentio gets the Torbox key in its path.
+    static func base(_ addon: Addon) -> String {
+        var url = addon.url
+        if url.hasSuffix("/manifest.json") { url.removeLast("/manifest.json".count) }
+        if let parsed = URL(string: url), parsed.host?.contains("torrentio.strem.fun") == true,
+           parsed.path.isEmpty || parsed.path == "/" {
+            let key = Settings.shared.torboxKey
+            let config = key.isEmpty ? "sort=qualitysize" : "sort=qualitysize|torbox=\(key)"
+            return "\(parsed.scheme ?? "https")://\(parsed.host ?? "")/\(config)"
+        }
+        return url
     }
 
-    private static func item(_ m: Meta, fallbackType: String) -> MediaItem {
+    static func manifest(for addon: Addon) async -> AddonManifest? {
+        if let cached = cache[addon.url] { return cached }
+        guard let url = URL(string: addon.url) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let manifest = try? JSONDecoder().decode(AddonManifest.self, from: data) else { return nil }
+        cache[addon.url] = manifest
+        return manifest
+    }
+
+    private static func fetch<T: Decodable>(_ type: T.Type, _ urlString: String) async -> T? {
+        guard let url = URL(string: urlString) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 25
+        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    fileprivate static func item(_ m: Meta, fallbackType: String) -> MediaItem {
         MediaItem(
             id: m.id,
             source: .stremio,
@@ -60,38 +127,101 @@ enum StremioClient {
         )
     }
 
-    static func catalog(type: String, id: String) async -> [MediaItem] {
-        guard let response = try? await fetch(CatalogResponse.self, "\(cinemeta)/catalog/\(type)/\(id).json") else { return [] }
-        return (response.metas ?? []).map { item($0, fallbackType: type) }
+    private static func typeLabel(_ type: String) -> String {
+        switch type {
+        case "movie": return "Movies"
+        case "series": return "Series"
+        default: return type.capitalized
+        }
+    }
+
+    private static var enabled: [Addon] { AddonStore.shared.addons.filter { $0.enabled } }
+
+    /// One row per catalog of every enabled addon, in addon order.
+    static func catalogRows() async -> [HomeRow] {
+        var results: [(Int, HomeRow)] = []
+        var order = 0
+        await withTaskGroup(of: (Int, HomeRow?).self) { group in
+            for addon in enabled {
+                guard let manifest = await manifest(for: addon) else { continue }
+                for catalog in manifest.catalogs ?? [] where !catalog.requiresExtra && !catalog.supportsSearchOnly {
+                    let position = order
+                    order += 1
+                    group.addTask {
+                        let response = await fetch(CatalogResponse.self, "\(base(addon))/catalog/\(catalog.type)/\(catalog.id).json")
+                        let items = (response?.metas ?? []).map { item($0, fallbackType: catalog.type) }
+                        guard !items.isEmpty else { return (position, nil) }
+                        let title = "\(catalog.name ?? catalog.id) · \(typeLabel(catalog.type))"
+                        return (position, HomeRow(id: "addon:\(addon.url):\(catalog.type):\(catalog.id)", title: "\(addon.name): \(title)", items: items))
+                    }
+                }
+            }
+            for await (position, row) in group { if let row { results.append((position, row)) } }
+        }
+        return results.sorted { $0.0 < $1.0 }.map { $0.1 }
+    }
+
+    static func search(_ query: String) async -> [MediaItem] {
+        let term = query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query
+        var found: [MediaItem] = []
+        await withTaskGroup(of: [MediaItem].self) { group in
+            for addon in enabled {
+                guard let manifest = await manifest(for: addon) else { continue }
+                for catalog in manifest.catalogs ?? [] where catalog.supportsSearch {
+                    group.addTask {
+                        let response = await fetch(CatalogResponse.self, "\(base(addon))/catalog/\(catalog.type)/\(catalog.id)/search=\(term).json")
+                        return (response?.metas ?? []).map { item($0, fallbackType: catalog.type) }
+                    }
+                }
+            }
+            for await items in group { found += items }
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.id).inserted }
     }
 
     static func details(for media: MediaItem) async -> (MediaItem, [Episode]) {
-        guard let response = try? await fetch(MetaResponse.self, "\(cinemeta)/meta/\(media.type)/\(media.id).json"),
-              let meta = response.meta else { return (media, []) }
-        var updated = item(meta, fallbackType: media.type)
-        if updated.poster == nil { updated.poster = media.poster }
-        let episodes: [Episode] = (meta.videos ?? []).compactMap { video in
-            guard let id = video.id, let season = video.season, let number = video.episode ?? video.number else { return nil }
-            return Episode(
-                id: id,
-                season: season,
-                number: number,
-                title: video.title ?? video.name ?? "Episode \(number)",
-                overview: video.overview
-            )
+        for addon in enabled {
+            guard let manifest = await manifest(for: addon), manifest.supports("meta", type: media.type, id: media.id),
+                  let response = await fetch(MetaResponse.self, "\(base(addon))/meta/\(media.type)/\(media.id).json"),
+                  let meta = response.meta else { continue }
+            var updated = item(meta, fallbackType: media.type)
+            if updated.poster == nil { updated.poster = media.poster }
+            let episodes: [Episode] = (meta.videos ?? []).compactMap { video in
+                guard let id = video.id, let season = video.season, let number = video.episode ?? video.number else { return nil }
+                return Episode(id: id, season: season, number: number,
+                               title: video.title ?? video.name ?? "Episode \(number)", overview: video.overview)
+            }
+            return (updated, episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) })
         }
-        return (updated, episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) })
+        return (media, [])
     }
 
-    static func streams(type: String, videoId: String, torboxKey: String) async -> [StreamOption] {
-        let config = torboxKey.isEmpty ? "sort=qualitysize" : "sort=qualitysize|torbox=\(torboxKey)"
+    static func streams(type: String, videoId: String) async -> [StreamOption] {
         let encodedId = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
-        guard let response = try? await fetch(StreamResponse.self, "\(torrentio)/\(config)/stream/\(type)/\(encodedId).json") else { return [] }
-        return (response.streams ?? []).compactMap { stream in
-            guard let urlString = stream.url, let url = URL(string: urlString) else { return nil }
-            let head = (stream.name ?? "Stream").replacingOccurrences(of: "\n", with: " · ")
-            let detail = stream.title ?? stream.description ?? ""
-            return StreamOption(title: head, detail: detail, url: url)
+        var buckets: [(Int, [StreamOption])] = []
+        await withTaskGroup(of: (Int, [StreamOption]).self) { group in
+            for (index, addon) in enabled.enumerated() {
+                group.addTask {
+                    guard let manifest = await manifest(for: addon),
+                          manifest.supports("stream", type: type, id: videoId),
+                          let response = await fetch(StreamResponse.self, "\(base(addon))/stream/\(type)/\(encodedId).json")
+                    else { return (index, []) }
+                    let options: [StreamOption] = (response.streams ?? []).compactMap { stream in
+                        guard let urlString = stream.url, let url = URL(string: urlString) else { return nil }
+                        let head = (stream.name ?? "Stream").replacingOccurrences(of: "\n", with: " · ")
+                        return StreamOption(title: "\(addon.name) · \(head)", detail: stream.title ?? stream.description ?? "", url: url)
+                    }
+                    return (index, options)
+                }
+            }
+            for await bucket in group { buckets.append(bucket) }
         }
+        return buckets.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
     }
+}
+
+private extension AddonManifest.Catalog {
+    /// Catalogs whose only purpose is search are skipped for the home rows.
+    var supportsSearchOnly: Bool { (extra ?? []).contains { $0.name == "search" && $0.isRequired == true } }
 }

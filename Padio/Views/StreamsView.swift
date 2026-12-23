@@ -7,7 +7,7 @@ final class StreamsModel: ObservableObject {
 
     func load(item: MediaItem, episode: Episode?) async {
         let videoId = episode?.id ?? item.id
-        streams = Array(await StremioClient.streams(type: item.type, videoId: videoId, torboxKey: Settings.shared.torboxKey).prefix(40))
+        streams = Array(await AddonClient.streams(type: item.type, videoId: videoId).prefix(60))
         loading = false
     }
 }
@@ -43,10 +43,7 @@ struct StreamsView: View {
                     list
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 40 * u) {
-                    Hint(key: "A", color: Theme.green, text: "Play")
-                    Hint(key: "B", color: Theme.red, text: "Back")
-                }
+                HintBar(items: [("A", Theme.green, "Play"), ("B", Theme.red, "Back"), ("D-pad ▲▼", nil, "Choose")])
             }
             .padding(.horizontal, 80 * u)
             .padding(.vertical, 50 * u)
@@ -68,7 +65,7 @@ struct StreamsView: View {
         case .a:
             guard model.streams.indices.contains(model.index) else { return }
             let stream = model.streams[model.index]
-            app.push(.player(PlayRequest(title: title, subtitle: stream.title, url: stream.url)))
+            app.push(.player(app.streamRequest(item, episode: episode, stream: stream)))
         default: break
         }
     }

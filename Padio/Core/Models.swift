@@ -12,6 +12,9 @@ struct MediaItem: Identifiable, Hashable {
     var overview: String?
     var year: String?
     var rating: String?
+    /// Continue-watching: the exact episode (and position) to resume.
+    var resumeEpisode: Episode?
+    var resumeSeconds: Double?
 
     var isSeries: Bool { type == "series" }
 }

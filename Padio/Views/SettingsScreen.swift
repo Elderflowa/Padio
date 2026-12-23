@@ -6,8 +6,8 @@ struct SettingsScreen: View {
     @ObservedObject private var settings = Settings.shared
     @Environment(\.u) private var u
 
-    private enum Row: Hashable { case torbox, jfURL, jfUser, jfPass, signIn, reload }
-    private let rows: [Row] = [.torbox, .jfURL, .jfUser, .jfPass, .signIn, .reload]
+    private enum Row: Hashable { case torbox, jfURL, jfUser, jfPass, signIn, addons, catalogs, reload }
+    private let rows: [Row] = [.torbox, .jfURL, .jfUser, .jfPass, .signIn, .addons, .catalogs, .reload]
 
     @State private var index = 0
     @State private var keyboard: KeyboardModel?
@@ -32,10 +32,7 @@ struct SettingsScreen: View {
                         .lineLimit(3)
                 }
                 Spacer()
-                HStack(spacing: 40 * u) {
-                    Hint(key: "A", color: Theme.green, text: "Edit")
-                    Hint(key: "B", color: Theme.red, text: "Back")
-                }
+                HintBar(items: [("A", Theme.green, "Edit / open"), ("B", Theme.red, "Back"), ("D-pad ▲▼", nil, "Select")])
             }
             .padding(.horizontal, 120 * u)
             .padding(.vertical, 60 * u)
@@ -59,6 +56,8 @@ struct SettingsScreen: View {
         case .jfUser: return "Jellyfin username"
         case .jfPass: return "Jellyfin password"
         case .signIn: return busy ? "Signing in…" : "Sign in to Jellyfin"
+        case .addons: return "Addons"
+        case .catalogs: return "Home rows"
         case .reload: return "Reload catalogs"
         }
     }
@@ -70,6 +69,8 @@ struct SettingsScreen: View {
         case .jfUser: return settings.jellyfinUser.isEmpty ? "not set" : settings.jellyfinUser
         case .jfPass: return settings.jellyfinPassword.isEmpty ? "not set" : "••••••••"
         case .signIn: return settings.jellyfinToken.isEmpty ? "" : "signed in"
+        case .addons: return "\(AddonStore.shared.addons.count) installed  ›"
+        case .catalogs: return "show / hide / reorder  ›"
         case .reload: return ""
         }
     }
@@ -140,6 +141,8 @@ struct SettingsScreen: View {
                 busy = false
                 if error == nil { await HomeModel.shared.reload() }
             }
+        case .addons: app.push(.addons)
+        case .catalogs: app.push(.catalogs)
         case .reload:
             Task { await HomeModel.shared.reload() }
             status = "Reloading catalogs…"

@@ -7,6 +7,9 @@ struct PlayRequest: Hashable {
     let title: String
     let subtitle: String?
     let url: URL
+    var progressKey: String = ""
+    var startAt: Double? = nil
+    var jellyfinItemId: String? = nil
 }
 
 enum Route: Hashable {
@@ -14,6 +17,9 @@ enum Route: Hashable {
     case streams(MediaItem, Episode?)
     case player(PlayRequest)
     case settings
+    case addons
+    case catalogs
+    case search
 }
 
 final class AppState: ObservableObject {
@@ -23,6 +29,8 @@ final class AppState: ObservableObject {
     @Published var externalConnected = false
     @Published var toast: String?
     @Published var showSettings = false
+    /// Phone-only playback (no monitor connected).
+    @Published var localPlayer: PlayRequest?
     let input = PassthroughSubject<PadAction, Never>()
     let settings = Settings.shared
 
@@ -31,13 +39,36 @@ final class AppState: ObservableObject {
     func push(_ route: Route) { stack.append(route) }
     func pop() { if !stack.isEmpty { stack.removeLast() } }
 
+    func episodeLabel(_ item: MediaItem, _ episode: Episode?) -> String {
+        guard let episode else { return item.name }
+        return "\(item.name) · S\(episode.season)E\(episode.number) \(episode.title)"
+    }
+
+    /// Jellyfin plays directly; returns nil for Stremio titles (they need a stream pick).
+    func jellyfinRequest(_ item: MediaItem, episode: Episode?) -> PlayRequest? {
+        guard item.source == .jellyfin else { return nil }
+        let id = episode?.id ?? item.id
+        guard let url = JellyfinClient.playURL(itemId: id) else { return nil }
+        let key = "jf:\(id)"
+        let serverStart = (episode == nil || episode?.id == item.resumeEpisode?.id) ? item.resumeSeconds : nil
+        return PlayRequest(
+            title: episodeLabel(item, episode), subtitle: nil, url: url,
+            progressKey: key, startAt: ProgressStore.resume(key) ?? serverStart, jellyfinItemId: id
+        )
+    }
+
+    func streamRequest(_ item: MediaItem, episode: Episode?, stream: StreamOption) -> PlayRequest {
+        let key = "st:\(episode?.id ?? item.id)"
+        return PlayRequest(
+            title: episodeLabel(item, episode), subtitle: stream.title, url: stream.url,
+            progressKey: key, startAt: ProgressStore.resume(key)
+        )
+    }
+
     func play(_ item: MediaItem, episode: Episode?) {
         if item.source == .jellyfin {
-            let id = episode?.id ?? item.id
-            guard let url = JellyfinClient.playURL(itemId: id) else { return showToast("Bad Jellyfin address") }
-            var title = item.name
-            if let episode { title += " · S\(episode.season)E\(episode.number) \(episode.title)" }
-            push(.player(PlayRequest(title: title, subtitle: nil, url: url)))
+            guard let request = jellyfinRequest(item, episode: episode) else { return showToast("Bad Jellyfin address") }
+            push(.player(request))
         } else {
             push(.streams(item, episode))
         }

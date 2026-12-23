@@ -58,3 +58,17 @@ struct RemoteImage: View {
         }
     }
 }
+
+/// A row of button hints shown at the bottom of a screen.
+struct HintBar: View {
+    let items: [(String, Color?, String)]
+    @Environment(\.u) private var u
+
+    var body: some View {
+        HStack(spacing: 36 * u) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                Hint(key: item.0, color: item.1, text: item.2)
+            }
+        }
+    }
+}

@@ -36,6 +36,12 @@ struct RootView: View {
             DetailView(item: item).id("detail-\(app.stack.count)")
         case .some(.streams(let item, let episode)):
             StreamsView(item: item, episode: episode).id("streams-\(app.stack.count)")
+        case .some(.addons):
+            AddonsScreen().id("addons-\(app.stack.count)")
+        case .some(.catalogs):
+            CatalogsScreen().id("catalogs-\(app.stack.count)")
+        case .some(.search):
+            SearchScreen().id("search-\(app.stack.count)")
         case .some(.settings):
             SettingsScreen().id("settings-\(app.stack.count)")
         case .some(.player(let request)):
