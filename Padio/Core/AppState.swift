@@ -31,6 +31,7 @@ final class AppState: ObservableObject {
     @Published var showSettings = false
     /// Phone-only playback (no monitor connected).
     @Published var localPlayer: PlayRequest?
+    @Published var phoneTab = 0
     let input = PassthroughSubject<PadAction, Never>()
     let settings = Settings.shared
 

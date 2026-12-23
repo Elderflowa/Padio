@@ -8,13 +8,13 @@ struct PhoneApp: View {
     @State private var detail: MediaItem?
 
     var body: some View {
-        TabView {
+        TabView(selection: $app.phoneTab) {
             PhoneBrowse(open: open)
-                .tabItem { Label("Browse", systemImage: "square.grid.2x2.fill") }
+                .tabItem { Label("Browse", systemImage: "square.grid.2x2.fill") }.tag(0)
             PhoneSearch(open: open)
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(1)
             PhoneSettings()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(2)
         }
         .sheet(item: $detail) { item in
             PhoneDetailView(item: item, onPlay: play).environmentObject(app)
@@ -184,6 +184,8 @@ struct PhoneBrowse: View {
                 }
                 .padding(.vertical)
             }
+            .background(Theme.bg.ignoresSafeArea())
+            .ignoresSafeArea(edges: prefs.heroEnabled && !heroItems.isEmpty ? .top : [])
             .navigationTitle("Padio")
             .toolbar(prefs.heroEnabled && !heroItems.isEmpty ? .hidden : .automatic, for: .navigationBar)
             .refreshable { await home.reload() }
@@ -211,6 +213,7 @@ struct PhoneSearch: View {
                 }
                 .padding(.horizontal)
             }
+            .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("Search")
             .searchable(text: $query, prompt: "Movies and series")
             .onSubmit(of: .search) { run() }
@@ -273,6 +276,7 @@ struct PhoneDetailView: View {
                     .padding(.horizontal)
                 }
             }
+            .background(Theme.bg.ignoresSafeArea())
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -357,6 +361,8 @@ struct PhoneStreamsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("Choose a stream")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
@@ -373,52 +379,91 @@ struct PhoneHero: View {
     let open: (MediaItem) -> Void
     @State private var index = 0
     private let timer = Timer.publish(every: 7, on: .main, in: .common).autoconnect()
+    private var height: CGFloat { min(max(UIScreen.main.bounds.height * 0.62, 460), 620) }
 
     var body: some View {
-        TabView(selection: $index) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                ZStack(alignment: .bottomLeading) {
-                    GeometryReader { geo in
-                        RemoteImage(url: item.background ?? item.poster)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                    }
-                    LinearGradient(colors: [.clear, Theme.bg.opacity(0.55), Theme.bg], startPoint: .center, endPoint: .bottom)
-                    LinearGradient(colors: [Theme.bg.opacity(0.5), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.25))
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(item.name)
-                            .font(.system(size: 32, weight: .heavy))
-                            .foregroundColor(.white)
-                            .lineLimit(2)
-                        let meta = [item.type == "series" ? "Series" : "Movie", item.year, item.rating.map { "★ \($0)" }]
-                            .compactMap { $0 }.joined(separator: "  ·  ")
-                        Text(meta).font(.subheadline.weight(.medium)).foregroundColor(.white.opacity(0.8))
-                        if let overview = item.overview {
-                            Text(overview).font(.footnote).foregroundColor(.white.opacity(0.7)).lineLimit(2)
-                        }
-                        Button { open(item) } label: {
-                            Label("Play", systemImage: "play.fill")
-                                .font(.headline)
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 28).padding(.vertical, 11)
-                                .background(Capsule().fill(Color.white))
-                        }
-                        .padding(.top, 4)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 44)
+        ZStack(alignment: .bottom) {
+            TabView(selection: $index) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    slide(item).tag(i)
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { open(item) }
-                .tag(i)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+
+            HStack(spacing: 8) {
+                ForEach(0..<items.count, id: \.self) { i in
+                    Capsule()
+                        .fill(Color.white.opacity(i == index ? 1 : 0.4))
+                        .frame(width: i == index ? 30 : 9, height: 9)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: index)
+            .padding(.bottom, 22)
+            .allowsHitTesting(false)
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
-        .frame(height: 520)
+        .frame(height: height)
+        .clipShape(BottomRounded(radius: 34))
         .onReceive(timer) { _ in
             guard items.count > 1 else { return }
             withAnimation { index = (index + 1) % items.count }
         }
         .onChange(of: items.count) { _ in index = 0 }
+    }
+
+    private func slide(_ item: MediaItem) -> some View {
+        ZStack(alignment: .bottom) {
+            GeometryReader { geo in
+                RemoteImage(url: item.background ?? item.poster)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+            }
+            LinearGradient(colors: [Theme.bg.opacity(0.55), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.2))
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.38),
+                .init(color: Theme.bg.opacity(0.7), location: 0.68),
+                .init(color: Theme.bg, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 12) {
+                Text(item.name)
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .shadow(color: .black.opacity(0.5), radius: 8)
+                Text([item.type == "series" ? "Series" : "Movie", item.year].compactMap { $0 }.joined(separator: "  ·  "))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.white)
+                if let rating = item.rating {
+                    HStack(spacing: 6) {
+                        Text("IMDb")
+                            .font(.system(size: 13, weight: .black))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.yellow))
+                        Text(rating).font(.system(size: 17, weight: .bold)).foregroundColor(Theme.yellow)
+                    }
+                }
+                Button { open(item) } label: {
+                    Text("View Details")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 44).padding(.vertical, 15)
+                        .background(Capsule().fill(Color(white: 0.96)))
+                }
+                .padding(.top, 6)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 58)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { open(item) }
+    }
+}
+
+struct BottomRounded: Shape {
+    let radius: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.bottomLeft, .bottomRight],
+                          cornerRadii: CGSize(width: radius, height: radius)).cgPath)
     }
 }
