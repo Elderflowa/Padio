@@ -82,20 +82,30 @@ struct AddonsSettings: View {
     @State private var newAddon = ""
     @State private var status = ""
     @State private var importing = false
+    @State private var exportURL: URL?
     @State private var editMode: EditMode = .inactive
     @State private var renaming: HomeRow?
     @State private var renameText = ""
 
     var body: some View {
         Form {
-            Section(header: HStack {
-                Text("Installed addons")
-                Spacer()
-                Button(editMode.isEditing ? "Done" : "Edit") {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+            Section(header: Text("Backup"), footer: Text("Import a Nuvio or Padio backup. Export saves your addons, home row names, order, visibility and hero choices.")) {
+                Button("Import from file (.json)") { importing = true }
+                Button("Import from clipboard") {
+                    if let text = UIPasteboard.general.string, let data = text.data(using: .utf8) {
+                        status = addons.importJSON(data)
+                        Task { await home.reload() }
+                    } else { status = "Clipboard is empty" }
                 }
-                .textCase(nil)
-            }, footer: Text("Earlier addons are asked first. Tap Edit to reorder or delete. Home rows can be reordered while editing too.")) {
+                Button("Export backup") {
+                    guard let data = addons.exportJSON() else { status = "Couldn't build the export"; return }
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("padio-backup.json")
+                    do { try data.write(to: url); exportURL = url } catch { status = error.localizedDescription }
+                }
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
+            }
+            .listRowBackground(Theme.card)
+            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit (top right) to reorder or delete addons and home rows.")) {
                 ForEach($addons.addons) { $addon in
                     Toggle(isOn: $addon.enabled) {
                         VStack(alignment: .leading) {
@@ -121,14 +131,6 @@ struct AddonsSettings: View {
                 }
                 .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
                 .listRowBackground(Theme.card)
-                Button("Paste backup JSON from clipboard") {
-                    if let text = UIPasteboard.general.string, let data = text.data(using: .utf8) {
-                        status = addons.importJSON(data)
-                        Task { await home.reload() }
-                    } else { status = "Clipboard is empty" }
-                }
-                .listRowBackground(Theme.card)
-                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary).listRowBackground(Theme.card) }
             }
             Section(header: Text("Home rows"), footer: Text("Switch rows off, drag to reorder (Edit) or tap the pencil to rename. Names show on the phone and the monitor.")) {
                 ForEach(prefs.ordered(home.allRows)) { row in
@@ -166,11 +168,8 @@ struct AddonsSettings: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { importing = true } label: {
-                    Label("Import", systemImage: "square.and.arrow.down")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(Theme.accent.opacity(0.22)))
+                Button(editMode.isEditing ? "Done" : "Edit") {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
                 }
             }
         }
@@ -185,6 +184,9 @@ struct AddonsSettings: View {
                 renaming = nil
             }
             Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .sheet(isPresented: Binding(get: { exportURL != nil }, set: { if !$0 { exportURL = nil } })) {
+            if let exportURL { ActivityView(items: [exportURL]) }
         }
         .sheet(isPresented: $importing) {
             CopyDocumentPicker { url in
@@ -368,4 +370,12 @@ struct CopyDocumentPicker: UIViewControllerRepresentable {
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onPick(urls.first) }
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
     }
+}
+
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

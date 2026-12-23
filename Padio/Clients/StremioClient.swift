@@ -152,7 +152,7 @@ enum AddonClient {
                         let items = (response?.metas ?? []).map { item($0, fallbackType: catalog.type) }
                         guard !items.isEmpty else { return (position, nil) }
                         let title = "\(catalog.name ?? catalog.id) · \(typeLabel(catalog.type))"
-                        return (position, HomeRow(id: "addon:\(addon.url):\(catalog.type):\(catalog.id)", title: "\(addon.name): \(title)", items: items))
+                        return (position, HomeRow(id: "addon:\(addon.url):\(catalog.type):\(catalog.id)", title: title, items: items))
                     }
                 }
             }

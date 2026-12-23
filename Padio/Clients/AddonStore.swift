@@ -65,6 +65,22 @@ final class AddonStore: ObservableObject {
         } else {
             entries = list(root)
         }
+        // Padio exports also carry catalog edits and hero settings.
+        let original = (root as? [String: Any]).flatMap { ($0["original"] as? [String: Any]) ?? $0 }
+        if let cats = original?["catalogs"] as? [[String: Any]] {
+            let sorted = cats.sorted { ($0["sort_order"] as? Int ?? 0) < ($1["sort_order"] as? Int ?? 0) }
+            let prefs = CatalogPrefs.shared
+            prefs.order = sorted.compactMap { $0["id"] as? String }
+            prefs.hidden = sorted.filter { $0["hidden"] as? Bool == true }.compactMap { $0["id"] as? String }
+            var names: [String: String] = [:]
+            for c in sorted { if let id = c["id"] as? String, let n = c["name"] as? String, !n.isEmpty { names[id] = n } }
+            prefs.names = names
+        }
+        if let hero = original?["hero"] as? [String: Any] {
+            let prefs = CatalogPrefs.shared
+            prefs.heroEnabled = hero["enabled"] as? Bool ?? prefs.heroEnabled
+            prefs.heroIds = hero["ids"] as? [String] ?? prefs.heroIds
+        }
         guard var found = entries else { return "No addons found in that file" }
         found.sort { ($0["sort_order"] as? Int ?? 0) < ($1["sort_order"] as? Int ?? 0) }
         var added = 0, skipped = 0
@@ -79,6 +95,29 @@ final class AddonStore: ObservableObject {
         }
         addons = updated
         return "Imported \(added) addon\(added == 1 ? "" : "s")" + (skipped > 0 ? ", \(skipped) already installed" : "")
+    }
+
+    /// Current config (addons, home row edits, hero) as JSON, in the same shape the importer reads.
+    func exportJSON() -> Data? {
+        let prefs = CatalogPrefs.shared
+        let rows = prefs.ordered(HomeModel.shared.allRows)
+        let addonList: [[String: Any]] = addons.enumerated().map { i, a in
+            ["url": a.url, "name": a.name, "enabled": a.enabled, "sort_order": i]
+        }
+        let catalogs: [[String: Any]] = rows.enumerated().map { i, r in
+            ["id": r.id, "title": r.title, "name": prefs.names[r.id] ?? "",
+             "hidden": prefs.hidden.contains(r.id), "sort_order": i]
+        }
+        let root: [String: Any] = [
+            "app": "Padio", "backupVersion": "1.0.0",
+            "createdAt": ISO8601DateFormatter().string(from: Date()),
+            "includedSections": ["addons", "catalogs", "hero"],
+            "original": [
+                "addons": addonList, "catalogs": catalogs,
+                "hero": ["enabled": prefs.heroEnabled, "ids": prefs.heroIds],
+            ],
+        ]
+        return try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
     }
 
     func remove(at index: Int) {
