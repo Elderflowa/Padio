@@ -113,6 +113,13 @@ struct AddonsSettings: View {
                 }
                 .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
                 .listRowBackground(Theme.card)
+                Button("Paste backup JSON from clipboard") {
+                    if let text = UIPasteboard.general.string, let data = text.data(using: .utf8) {
+                        status = addons.importJSON(data)
+                        Task { await home.reload() }
+                    } else { status = "Clipboard is empty" }
+                }
+                .listRowBackground(Theme.card)
                 if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary).listRowBackground(Theme.card) }
             }
             Section(header: Text("Home rows"), footer: Text("Switch rows off, drag to reorder (Edit) or tap the pencil to rename. Names show on the phone and the monitor.")) {
@@ -171,18 +178,16 @@ struct AddonsSettings: View {
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText, .data]) { result in
-            switch result {
-            case .success(let url):
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
+        .sheet(isPresented: $importing) {
+            CopyDocumentPicker { url in
+                importing = false
+                guard let url else { return }
                 if let data = try? Data(contentsOf: url) {
                     status = addons.importJSON(data)
                     Task { await home.reload() }
                 } else { status = "Couldn't read that file" }
-            case .failure(let error):
-                status = error.localizedDescription
             }
+            .ignoresSafeArea()
         }
     }
 }
@@ -331,5 +336,28 @@ struct ThemeSettings: View {
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// File picker that copies the chosen file into the app's sandbox, so it works in sideloaded builds
+/// (no security-scoped access needed).
+struct CopyDocumentPicker: UIViewControllerRepresentable {
+    let onPick: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .plainText, .data], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL?) -> Void
+        init(_ onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onPick(urls.first) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
     }
 }
