@@ -27,7 +27,7 @@ targets:
       - package: MPVKit
         product: MPVKit
       - package: GoogleCast
-        product: GoogleCast
+        product: GoogleCastDynamic
     info:
       path: Padio/Info.plist
       properties:
