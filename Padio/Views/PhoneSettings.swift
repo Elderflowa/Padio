@@ -249,6 +249,8 @@ struct IntegrationsSettings: View {
 struct GeneralSettings: View {
     @ObservedObject private var home = HomeModel.shared
     @State private var confirmReload = false
+    @State private var castPicker = false
+    @ObservedObject private var cast = CastManager.shared
 
     var body: some View {
         ScrollView {
@@ -256,6 +258,10 @@ struct GeneralSettings: View {
                 SettingsCard {
                     NavigationLink { HomeLayoutSettings() } label: {
                         SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home Layout", subtitle: "Hero banner and its catalogs")
+                    }
+                    Divider().padding(.leading, 78)
+                    Button { castPicker = true } label: {
+                        SettingsRowLabel(icon: "tv.and.mediabox", title: "Cast to device", subtitle: cast.connectedName.map { "Connected to \($0)" } ?? "Find a Chromecast")
                     }
                     Divider().padding(.leading, 78)
                     NavigationLink { ThemeSettings() } label: {
@@ -274,6 +280,7 @@ struct GeneralSettings: View {
         .navigationTitle("General")
         .navigationBarTitleDisplayMode(.inline)
         .buttonStyle(.plain)
+        .sheet(isPresented: $castPicker) { CastPickerSheet() }
         .confirmationDialog("Reload all catalogs?", isPresented: $confirmReload, titleVisibility: .visible) {
             Button("Reload", role: .destructive) { Task { await home.reload() } }
             Button("Cancel", role: .cancel) {}

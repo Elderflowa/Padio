@@ -14,6 +14,9 @@ packages:
   MPVKit:
     url: https://github.com/NuvioMedia/MPVKit.git
     branch: Nuvio
+  GoogleCast:
+    url: https://github.com/googlecast/google-cast-ios-sdk
+    from: 4.8.4
 targets:
   Padio:
     type: application
@@ -23,6 +26,8 @@ targets:
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - package: GoogleCast
+        product: GoogleCast
     info:
       path: Padio/Info.plist
       properties:
@@ -35,7 +40,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Padio connects to your Jellyfin server on the local network.
+        NSLocalNetworkUsageDescription: Padio connects to your Jellyfin server and finds Chromecast devices on the local network.
+        NSBonjourServices:
+          - _googlecast._tcp
+          - _CC1AD845._googlecast._tcp
         CFBundleURLTypes:
           - CFBundleURLName: dk.padio.app
             CFBundleURLSchemes: [padio]

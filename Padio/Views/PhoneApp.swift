@@ -33,7 +33,10 @@ struct PhoneApp: View {
     }
 
     private func play(_ request: PlayRequest) {
-        if app.externalConnected {
+        if !app.externalConnected, CastManager.shared.isConnected {
+            detail = nil
+            CastManager.shared.load(request)
+        } else if app.externalConnected {
             detail = nil
             app.push(.player(request))
         } else {
@@ -139,6 +142,7 @@ struct PhoneBrowse: View {
     @EnvironmentObject var app: AppState
     @ObservedObject private var home = HomeModel.shared
     @ObservedObject private var prefs = CatalogPrefs.shared
+    @ObservedObject private var cast = CastManager.shared
 
     private var showHero: Bool { !app.externalConnected && prefs.heroEnabled && !heroItems.isEmpty }
 
@@ -163,6 +167,8 @@ struct PhoneBrowse: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     if app.externalConnected {
                         MonitorCard().padding(.top, 120)
+                    } else if cast.isConnected {
+                        CastCard().padding(.top, showHero ? 0 : 8)
                     }
                     if showHero {
                         PhoneHero(items: heroItems, open: open)
@@ -208,7 +214,7 @@ struct PhoneSearch: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                if app.externalConnected { MonitorCard().padding(.bottom, 8) }
+                if app.externalConnected { MonitorCard().padding(.bottom, 8) } else { CastCard().padding(.bottom, 8) }
                 if searching { ProgressView().padding() }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 16) {
                     ForEach(Array(results.enumerated()), id: \.offset) { _, item in
@@ -252,6 +258,7 @@ struct PhoneDetailView: View {
     @StateObject private var model: DetailModel
     @Environment(\.dismiss) private var dismiss
     @State private var target: StreamTarget?
+    @State private var castPicker = false
 
     init(item: MediaItem, onPlay: @escaping (PlayRequest) -> Void) {
         self.item = item
@@ -281,9 +288,19 @@ struct PhoneDetailView: View {
                 }
             }
             .background(Theme.bg.ignoresSafeArea())
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !app.externalConnected {
+                        Button { castPicker = true } label: {
+                            Image(systemName: CastManager.shared.isConnected ? "tv.and.mediabox.fill" : "tv.and.mediabox")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } }
+            }
             .navigationBarTitleDisplayMode(.inline)
         }
+        .sheet(isPresented: $castPicker) { CastPickerSheet() }
         .task { await model.load() }
         .sheet(item: $target) { target in
             PhoneStreamsView(target: target) { request in

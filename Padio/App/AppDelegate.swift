@@ -12,6 +12,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         try? AVAudioSession.sharedInstance().setActive(true)
         application.isIdleTimerDisabled = true
         GamepadInput.shared.start()
+        CastManager.shared.start()
         return true
     }
 

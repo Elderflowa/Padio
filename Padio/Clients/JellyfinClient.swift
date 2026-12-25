@@ -191,6 +191,11 @@ enum JellyfinClient {
         }
     }
 
+    /// H.264/AAC HLS transcode that a Chromecast can play.
+    static func castURL(itemId: String) -> URL? {
+        URL(string: "\(base)/Videos/\(itemId)/master.m3u8?MediaSourceId=\(itemId)&VideoCodec=h264&AudioCodec=aac&SegmentContainer=ts&TranscodingMaxAudioChannels=2&MaxStreamingBitrate=20000000&api_key=\(settings.jellyfinToken)")
+    }
+
     static func playURL(itemId: String) -> URL? {
         URL(string: "\(base)/Videos/\(itemId)/stream?static=true&MediaSourceId=\(itemId)&api_key=\(settings.jellyfinToken)")
     }
