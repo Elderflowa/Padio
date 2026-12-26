@@ -34,14 +34,14 @@ struct PlayerScreen: View {
     @EnvironmentObject var app: AppState
     @ObservedObject private var player = MPVPlayer.shared
     @Environment(\.u) private var u
-    @State private var lastInteraction = Date()
-    @State private var now = Date()
+    @State private var showControls = true
+    @State private var hideTask: Task<Void, Never>?
     @State private var lastSave = Date()
     @State private var subMenu: [MPVPlayer.SubTrack]?
     @State private var subIndex = 0
 
     private var controlsVisible: Bool {
-        player.isPaused || now.timeIntervalSince(lastInteraction) < 4
+        player.isPaused || showControls
     }
 
     var body: some View {
@@ -80,6 +80,7 @@ struct PlayerScreen: View {
         .onTapGesture { handle(.a) }
         .animation(.easeOut(duration: 0.15), value: controlsVisible)
         .onAppear {
+            poke()
             var start = request.startAt
             if let pending = app.pendingResume, pending.url == request.url.absoluteString {
                 start = pending.position
@@ -103,7 +104,6 @@ struct PlayerScreen: View {
         }
         .onReceive(app.input) { handle($0) }
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) {
-            now = $0
             if $0.timeIntervalSince(lastSave) > 10, player.duration > 0 {
                 lastSave = $0
                 ProgressStore.save(request.progressKey, position: player.position, duration: player.duration)
@@ -125,7 +125,7 @@ struct PlayerScreen: View {
             app.showToast("Subtitles: \(tracks[index - 1].title)")
         }
         subMenu = nil
-        lastInteraction = Date()
+        poke()
         if player.isPaused { player.togglePause() }
     }
 
@@ -191,12 +191,22 @@ struct PlayerScreen: View {
         }
     }
 
+    /// Shows the controls and hides them again after a few seconds without input.
+    private func poke() {
+        showControls = true
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if !Task.isCancelled { showControls = false }
+        }
+    }
+
     private func closePlayer() {
         if app.localPlayer != nil { app.localPlayer = nil } else { app.pop() }
     }
 
     private func handle(_ action: PadAction) {
-        lastInteraction = Date()
+        poke()
         if let tracks = subMenu {
             switch action {
             case .up: subIndex = max(subIndex - 1, 0)
