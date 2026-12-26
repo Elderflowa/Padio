@@ -100,9 +100,9 @@ final class CastManager: NSObject, ObservableObject, GCKSessionManagerListener, 
                 }
                 let id = result.count + 1
                 let name = "\(option.langName) · \(option.label)"
-                let track = GCKMediaTrack(identifier: id, contentIdentifier: hosted.absoluteString, contentType: "text/vtt",
+                guard let track = GCKMediaTrack(identifier: id, contentIdentifier: hosted.absoluteString, contentType: "text/vtt",
                                           type: .text, textSubtype: .subtitles, name: name,
-                                          languageCode: Subtitles.alpha2(option.lang), customData: nil)
+                                          languageCode: Subtitles.alpha2(option.lang), customData: nil) else { continue }
                 result.append((track, name))
             }
         }
