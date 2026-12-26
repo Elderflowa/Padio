@@ -191,6 +191,24 @@ enum JellyfinClient {
         }
     }
 
+    /// Text subtitle streams of an item as WebVTT URLs.
+    static func subtitleOptions(itemId: String) async -> [SubtitleOption] {
+        guard await ensureSignedIn(),
+              let request = makeRequest("/Users/\(settings.jellyfinUserId)/Items/\(itemId)"),
+              let (data, _) = try? await URLSession.shared.data(for: request),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sources = json["MediaSources"] as? [[String: Any]],
+              let streams = sources.first?["MediaStreams"] as? [[String: Any]] else { return [] }
+        let sourceId = (sources.first?["Id"] as? String) ?? itemId
+        return streams.compactMap { stream in
+            guard stream["Type"] as? String == "Subtitle", stream["IsTextSubtitleStream"] as? Bool == true,
+                  let index = stream["Index"] as? Int,
+                  let url = URL(string: "\(base)/Videos/\(itemId)/\(sourceId)/Subtitles/\(index)/0/Stream.vtt?api_key=\(settings.jellyfinToken)") else { return nil }
+            return SubtitleOption(id: "jf:\(itemId):\(index)", lang: (stream["Language"] as? String) ?? "und",
+                                  label: (stream["DisplayTitle"] as? String) ?? "Jellyfin", url: url)
+        }
+    }
+
     /// H.264/AAC HLS transcode that a Chromecast can play.
     static func castURL(itemId: String) -> URL? {
         URL(string: "\(base)/Videos/\(itemId)/master.m3u8?MediaSourceId=\(itemId)&VideoCodec=h264&AudioCodec=aac&SegmentContainer=ts&TranscodingMaxAudioChannels=2&MaxStreamingBitrate=20000000&api_key=\(settings.jellyfinToken)")

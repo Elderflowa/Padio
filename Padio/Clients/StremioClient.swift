@@ -197,6 +197,34 @@ enum AddonClient {
         return (media, [])
     }
 
+    private struct SubtitleResponse: Decodable {
+        struct Entry: Decodable { let id: String?; let url: String?; let lang: String? }
+        let subtitles: [Entry]?
+    }
+
+    /// Subtitles from every enabled addon that offers the `subtitles` resource (e.g. OpenSubtitles).
+    static func subtitles(type: String, videoId: String) async -> [SubtitleOption] {
+        let encodedId = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
+        var buckets: [(Int, [SubtitleOption])] = []
+        await withTaskGroup(of: (Int, [SubtitleOption]).self) { group in
+            for (index, addon) in enabled.enumerated() {
+                group.addTask {
+                    guard let manifest = await manifest(for: addon),
+                          manifest.supports("subtitles", type: type, id: videoId),
+                          let response = await fetch(SubtitleResponse.self, "\(base(addon))/subtitles/\(type)/\(encodedId).json")
+                    else { return (index, []) }
+                    let options: [SubtitleOption] = (response.subtitles ?? []).enumerated().compactMap { n, entry in
+                        guard let urlString = entry.url, let url = URL(string: urlString) else { return nil }
+                        return SubtitleOption(id: "\(addon.url)#\(entry.id ?? String(n))", lang: entry.lang ?? "und", label: addon.name, url: url)
+                    }
+                    return (index, options)
+                }
+            }
+            for await bucket in group { buckets.append(bucket) }
+        }
+        return buckets.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
+    }
+
     static func streams(type: String, videoId: String) async -> [StreamOption] {
         let encodedId = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
         var buckets: [(Int, [StreamOption])] = []

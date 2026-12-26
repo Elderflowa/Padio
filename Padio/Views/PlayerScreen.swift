@@ -35,6 +35,8 @@ struct PlayerScreen: View {
     @State private var lastInteraction = Date()
     @State private var now = Date()
     @State private var lastSave = Date()
+    @State private var subMenu: [MPVPlayer.SubTrack]?
+    @State private var subIndex = 0
 
     private var controlsVisible: Bool {
         player.isPaused || now.timeIntervalSince(lastInteraction) < 4
@@ -60,13 +62,23 @@ struct PlayerScreen: View {
                     .frame(width: 200 * u, height: 200 * u)
                     .background(Circle().fill(Color.black.opacity(0.55)))
             }
-            if controlsVisible { overlay }
+            if controlsVisible && subMenu == nil { overlay }
+            if let tracks = subMenu { subtitlePanel(tracks) }
+            if app.localPlayer != nil && subMenu == nil && controlsVisible {
+                VStack { HStack {
+                    Button { openSubMenu() } label: {
+                        Image(systemName: "captions.bubble.fill").font(.system(size: 26)).foregroundColor(.white.opacity(0.9)).padding(16)
+                    }
+                    Spacer()
+                }; Spacer() }
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { handle(.a) }
         .animation(.easeOut(duration: 0.15), value: controlsVisible)
         .onAppear {
             player.play(request.url, start: request.startAt)
+            loadSubtitles()
             if let start = request.startAt { app.showToast("Resuming from \(formatTime(start))") }
         }
         .onDisappear {
@@ -85,12 +97,100 @@ struct PlayerScreen: View {
         }
     }
 
+    private func openSubMenu() {
+        let tracks = player.subtitleTracks()
+        subMenu = tracks
+        subIndex = (tracks.firstIndex { $0.selected }).map { $0 + 1 } ?? 0
+    }
+
+    private func chooseSub(_ index: Int) {
+        guard let tracks = subMenu else { return }
+        if index == 0 { player.selectSubtitle(nil); app.showToast("Subtitles: off") }
+        else if tracks.indices.contains(index - 1) {
+            player.selectSubtitle(tracks[index - 1].id)
+            app.showToast("Subtitles: \(tracks[index - 1].title)")
+        }
+        subMenu = nil
+    }
+
+    private func subtitlePanel(_ tracks: [MPVPlayer.SubTrack]) -> some View {
+        HStack {
+            Spacer()
+            VStack(alignment: .leading, spacing: 10 * u) {
+                Text("Subtitles").font(.system(size: 36 * u, weight: .bold)).foregroundColor(.white)
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 8 * u) {
+                            ForEach(0...tracks.count, id: \.self) { i in
+                                let label = i == 0 ? "Off" : tracks[i - 1].title
+                                let active = i == 0 ? !tracks.contains { $0.selected } : tracks[i - 1].selected
+                                HStack {
+                                    Text(label).font(.system(size: 26 * u, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                                    Spacer()
+                                    if active { Image(systemName: "checkmark").foregroundColor(Theme.accent) }
+                                }
+                                .padding(.horizontal, 20 * u).padding(.vertical, 14 * u)
+                                .background(RoundedRectangle(cornerRadius: 12 * u).fill(Color.white.opacity(i == subIndex ? 0.28 : 0.08)))
+                                .id(i)
+                                .onTapGesture { chooseSub(i) }
+                            }
+                        }
+                    }
+                    .onChange(of: subIndex) { proxy.scrollTo($0, anchor: .center) }
+                }
+                if app.localPlayer == nil {
+                    HintBar(items: [("A", Theme.green, "Select"), ("B", Theme.red, "Close"), ("D-pad ▲▼", nil, "Choose")])
+                }
+            }
+            .padding(28 * u)
+            .frame(width: 560 * u)
+            .background(RoundedRectangle(cornerRadius: 24 * u).fill(Color.black.opacity(0.88)))
+            .padding(40 * u)
+        }
+    }
+
+    /// Fetches addon subtitles, adds them to mpv and turns on the preferred language.
+    private func loadSubtitles() {
+        guard let type = request.subType, let videoId = request.subVideoId else { return }
+        Task {
+            let found = await AddonClient.subtitles(type: type, videoId: videoId)
+            guard !found.isEmpty else { return }
+            // wait for the file to be open before adding tracks
+            for _ in 0..<40 where player.duration <= 0 { try? await Task.sleep(nanoseconds: 500_000_000) }
+            let preferred = Settings.shared.subtitleLang
+            var perLanguage: [String: Int] = [:]
+            var selected = false
+            var added = 0
+            for option in found {
+                let key = Subtitles.alpha2(option.lang)
+                let limit = (preferred != "off" && Subtitles.matches(option.lang, preferred)) ? 5 : 2
+                guard perLanguage[key, default: 0] < limit, added < 40 else { continue }
+                perLanguage[key, default: 0] += 1
+                added += 1
+                let pick = !selected && preferred != "off" && Subtitles.matches(option.lang, preferred)
+                if pick { selected = true }
+                player.addSubtitle(option.url, title: option.label, lang: option.lang, select: pick)
+            }
+            if !selected { player.selectSubtitle(nil) }
+        }
+    }
+
     private func closePlayer() {
         if app.localPlayer != nil { app.localPlayer = nil } else { app.pop() }
     }
 
     private func handle(_ action: PadAction) {
         lastInteraction = Date()
+        if let tracks = subMenu {
+            switch action {
+            case .up: subIndex = max(subIndex - 1, 0)
+            case .down: subIndex = min(subIndex + 1, tracks.count)
+            case .a: chooseSub(subIndex)
+            case .b, .y: subMenu = nil
+            default: break
+            }
+            return
+        }
         switch action {
         case .a: player.togglePause()
         case .b: closePlayer()
@@ -101,7 +201,7 @@ struct PlayerScreen: View {
         case .up: app.showToast("Volume \(player.changeVolume(by: 5))")
         case .down: app.showToast("Volume \(player.changeVolume(by: -5))")
         case .x: app.showToast(player.cycleAudio())
-        case .y: app.showToast(player.cycleSubtitles())
+        case .y: openSubMenu()
         case .menu: break
         }
     }

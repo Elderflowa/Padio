@@ -6,11 +6,11 @@ struct SettingsScreen: View {
     @ObservedObject private var settings = Settings.shared
     @Environment(\.u) private var u
 
-    private enum Row: Hashable { case integrations, torbox, jfURL, jfUser, jfPass, signIn, addons, catalogs, reload }
+    private enum Row: Hashable { case integrations, subLang, torbox, jfURL, jfUser, jfPass, signIn, addons, catalogs, reload }
     private enum Page { case root, integrations }
     @State private var page: Page = .root
     private var rows: [Row] {
-        page == .root ? [.integrations, .addons, .catalogs, .reload] : [.torbox, .jfURL, .jfUser, .jfPass, .signIn]
+        page == .root ? [.integrations, .subLang, .addons, .catalogs, .reload] : [.torbox, .jfURL, .jfUser, .jfPass, .signIn]
     }
 
     @State private var index = 0
@@ -58,6 +58,7 @@ struct SettingsScreen: View {
     private func title(_ row: Row) -> String {
         switch row {
         case .integrations: return "Integrations"
+        case .subLang: return "Subtitle language"
         case .torbox: return "Torbox API key"
         case .jfURL: return "Jellyfin server"
         case .jfUser: return "Jellyfin username"
@@ -72,6 +73,7 @@ struct SettingsScreen: View {
     private func value(_ row: Row) -> String {
         switch row {
         case .integrations: return "Jellyfin, Torbox  ›"
+        case .subLang: return Subtitles.languages.first { $0.0 == settings.subtitleLang }?.1 ?? "English"
         case .torbox: return settings.torboxKey.isEmpty ? "not set" : String(repeating: "•", count: min(settings.torboxKey.count, 16))
         case .jfURL: return settings.jellyfinURL.isEmpty ? "not set" : settings.jellyfinURL
         case .jfUser: return settings.jellyfinUser.isEmpty ? "not set" : settings.jellyfinUser
@@ -142,6 +144,10 @@ struct SettingsScreen: View {
     private func activate(_ row: Row) {
         switch row {
         case .integrations: page = .integrations; index = 0
+        case .subLang:
+            let codes = Subtitles.languages.map { $0.0 }
+            let next = ((codes.firstIndex(of: settings.subtitleLang) ?? 0) + 1) % codes.count
+            settings.subtitleLang = codes[next]
         case .torbox, .jfURL, .jfUser, .jfPass:
             editing = row
             keyboard = KeyboardModel(title: title(row), text: current(row), secure: row == .jfPass)

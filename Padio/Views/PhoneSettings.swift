@@ -260,6 +260,10 @@ struct GeneralSettings: View {
                         SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home Layout", subtitle: "Hero banner and its catalogs")
                     }
                     Divider().padding(.leading, 78)
+                    NavigationLink { SubtitleSettings() } label: {
+                        SettingsRowLabel(icon: "captions.bubble.fill", title: "Subtitles", subtitle: Subtitles.languages.first { $0.0 == Settings.shared.subtitleLang }?.1 ?? "English")
+                    }
+                    Divider().padding(.leading, 78)
                     Button { castPicker = true } label: {
                         SettingsRowLabel(icon: "tv.and.mediabox", title: "Cast to device", subtitle: cast.connectedName.map { "Connected to \($0)" } ?? "Find a Chromecast")
                     }
@@ -392,4 +396,30 @@ struct ActivityView: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+struct SubtitleSettings: View {
+    @ObservedObject private var settings = Settings.shared
+
+    var body: some View {
+        Form {
+            Section(footer: Text("Subtitles from your addons (like OpenSubtitles) in this language turn on automatically when playing and casting. You can switch tracks in the player.")) {
+                ForEach(Subtitles.languages, id: \.0) { code, name in
+                    Button {
+                        settings.subtitleLang = code
+                    } label: {
+                        HStack {
+                            Text(name).foregroundColor(.white)
+                            Spacer()
+                            if settings.subtitleLang == code { Image(systemName: "checkmark").foregroundColor(Theme.accent) }
+                        }
+                    }
+                }
+            }
+            .listRowBackground(Theme.card)
+        }
+        .settingsPage()
+        .navigationTitle("Subtitles")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 }

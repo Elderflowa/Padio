@@ -179,6 +179,36 @@ final class MPVPlayer: ObservableObject {
         return trackLabel(kind: "audio", property: "aid", name: "Audio")
     }
 
+    struct SubTrack: Identifiable {
+        let id: Int
+        let title: String
+        let selected: Bool
+    }
+
+    /// Subtitle tracks currently known to mpv (embedded and added).
+    func subtitleTracks() -> [SubTrack] {
+        guard let json = getString("track-list"), let data = json.data(using: .utf8),
+              let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return list.compactMap { track in
+            guard track["type"] as? String == "sub", let id = track["id"] as? Int else { return nil }
+            let lang = (track["lang"] as? String).map { Subtitles.languageName($0) } ?? "Unknown"
+            let title = track["title"] as? String
+            let external = track["external"] as? Bool == true
+            let label = [lang, title, external ? nil : "embedded"].compactMap { $0 }.joined(separator: " · ")
+            return SubTrack(id: id, title: label, selected: track["selected"] as? Bool == true)
+        }
+    }
+
+    func selectSubtitle(_ id: Int?) {
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, "sid", id.map(String.init) ?? "no")
+    }
+
+    /// Adds an external subtitle file. Selecting it makes it the active one.
+    func addSubtitle(_ url: URL, title: String, lang: String, select: Bool) {
+        command(["sub-add", url.absoluteString, select ? "select" : "auto", title, Subtitles.alpha2(lang)])
+    }
+
     func cycleSubtitles() -> String {
         command(["cycle", "sid"])
         return trackLabel(kind: "sub", property: "sid", name: "Subtitles")

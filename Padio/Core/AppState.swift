@@ -10,6 +10,9 @@ struct PlayRequest: Hashable {
     var progressKey: String = ""
     var startAt: Double? = nil
     var jellyfinItemId: String? = nil
+    /// Stremio type / video id used to look up subtitles from addons (nil for Jellyfin).
+    var subType: String? = nil
+    var subVideoId: String? = nil
 }
 
 enum Route: Hashable {
@@ -62,7 +65,8 @@ final class AppState: ObservableObject {
         let key = "st:\(episode?.id ?? item.id)"
         return PlayRequest(
             title: episodeLabel(item, episode), subtitle: stream.title, url: stream.url,
-            progressKey: key, startAt: ProgressStore.resume(key)
+            progressKey: key, startAt: ProgressStore.resume(key),
+            subType: item.type, subVideoId: episode?.id ?? item.id
         )
     }
 
@@ -94,6 +98,8 @@ final class Settings: ObservableObject {
     @Published var jellyfinPassword: String { didSet { defaults.set(jellyfinPassword, forKey: "jellyfinPassword") } }
     @Published var jellyfinToken: String { didSet { defaults.set(jellyfinToken, forKey: "jellyfinToken") } }
     @Published var jellyfinUserId: String { didSet { defaults.set(jellyfinUserId, forKey: "jellyfinUserId") } }
+    /// Preferred subtitle language (ISO 639-2) or "off".
+    @Published var subtitleLang: String { didSet { defaults.set(subtitleLang, forKey: "subtitleLang") } }
 
     init() {
         torboxKey = defaults.string(forKey: "torboxKey") ?? ""
@@ -102,6 +108,7 @@ final class Settings: ObservableObject {
         jellyfinPassword = defaults.string(forKey: "jellyfinPassword") ?? ""
         jellyfinToken = defaults.string(forKey: "jellyfinToken") ?? ""
         jellyfinUserId = defaults.string(forKey: "jellyfinUserId") ?? ""
+        subtitleLang = defaults.string(forKey: "subtitleLang") ?? "eng"
     }
 
     var jellyfinConfigured: Bool { !jellyfinURL.isEmpty && !jellyfinUser.isEmpty }

@@ -59,6 +59,16 @@ struct CastCard: View {
                     Button { cast.togglePause() } label: { Image(systemName: cast.isPaused ? "play.fill" : "pause.fill") }
                     Button { cast.seek(by: 10) } label: { Image(systemName: "goforward.10") }
                     Spacer()
+                    if !cast.subtitleTracks.isEmpty {
+                        Menu {
+                            Button("Off") { cast.setSubtitle(nil) }
+                            ForEach(cast.subtitleTracks, id: \.id) { track in
+                                Button(track.name) { cast.setSubtitle(track.id) }
+                            }
+                        } label: {
+                            Image(systemName: cast.activeSubtitle == nil ? "captions.bubble" : "captions.bubble.fill")
+                        }
+                    }
                     Button { cast.stopMedia() } label: { Image(systemName: "stop.fill") }
                     Button { cast.disconnect() } label: { Image(systemName: "xmark.circle") }
                 }
