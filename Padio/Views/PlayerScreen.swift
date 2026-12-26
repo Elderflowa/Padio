@@ -66,10 +66,11 @@ struct PlayerScreen: View {
             if let tracks = subMenu { subtitlePanel(tracks) }
             if app.localPlayer != nil && subMenu == nil && controlsVisible {
                 VStack { HStack {
+                    Spacer()
                     Button { openSubMenu() } label: {
                         Image(systemName: "captions.bubble.fill").font(.system(size: 26)).foregroundColor(.white.opacity(0.9)).padding(16)
                     }
-                    Spacer()
+                    .padding(.trailing, 56)
                 }; Spacer() }
             }
         }
@@ -77,12 +78,21 @@ struct PlayerScreen: View {
         .onTapGesture { handle(.a) }
         .animation(.easeOut(duration: 0.15), value: controlsVisible)
         .onAppear {
-            player.play(request.url, start: request.startAt)
+            var start = request.startAt
+            if let pending = app.pendingResume, pending.url == request.url.absoluteString {
+                start = pending.position
+                app.pendingResume = nil
+            }
+            player.play(request.url, start: start)
             loadSubtitles()
-            if let start = request.startAt { app.showToast("Resuming from \(formatTime(start))") }
+            if let start { app.showToast("Resuming from \(formatTime(start))") }
         }
         .onDisappear {
             let position = player.position, duration = player.duration
+            // Still on the player route: the screen went away (monitor unplugged), not the user. Remember where we were.
+            if case .player? = app.stack.last, app.localPlayer == nil, position > 1 {
+                app.pendingResume = (request.url.absoluteString, position)
+            }
             ProgressStore.save(request.progressKey, position: position, duration: duration)
             if let id = request.jellyfinItemId { Task { await JellyfinClient.reportStopped(itemId: id, seconds: position) } }
             player.stop()
@@ -229,7 +239,8 @@ struct PlayerScreen: View {
             Spacer()
             VStack(spacing: 22 * u) {
                 if player.isPaused { legend } else {
-                    HintBar(items: [("A", Theme.green, "Pause"), ("B", Theme.red, "Back"), ("LB RB", nil, "±10s")])
+                    HintBar(items: [("A", Theme.green, "Pause"), ("B", Theme.red, "Back"), ("X", Theme.blue, "Audio"),
+                                    ("Y", Theme.yellow, "Subtitles"), ("LB RB", nil, "±10s")])
                 }
                 HStack(spacing: 20 * u) {
                     Text(formatTime(player.position)).font(.system(size: 26 * u, weight: .medium))

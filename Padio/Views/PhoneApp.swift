@@ -73,6 +73,7 @@ struct LocalPlayerCover: View {
 struct MonitorCard: View {
     @EnvironmentObject var app: AppState
     @ObservedObject private var player = MPVPlayer.shared
+    @State private var subs: [MPVPlayer.SubTrack] = []
 
     private var playing: PlayRequest? {
         if case .player(let request)? = app.stack.last { return request }
@@ -107,6 +108,17 @@ struct MonitorCard: View {
                     Button { player.togglePause() } label: { Image(systemName: player.isPaused ? "play.fill" : "pause.fill") }
                     Button { player.seek(by: 10) } label: { Image(systemName: "goforward.10") }
                     Spacer()
+                    Menu {
+                        Button("Off") { player.selectSubtitle(nil); subs = player.subtitleTracks() }
+                        ForEach(subs) { track in
+                            Button {
+                                player.selectSubtitle(track.id)
+                                subs = player.subtitleTracks()
+                            } label: {
+                                if track.selected { Label(track.title, systemImage: "checkmark") } else { Text(track.title) }
+                            }
+                        }
+                    } label: { Image(systemName: "captions.bubble") }
                     Button { app.pop() } label: { Label("Stop", systemImage: "stop.fill") }
                 }
                 .font(.title2)
@@ -120,6 +132,9 @@ struct MonitorCard: View {
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
         .padding(.horizontal)
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            if playing != nil { subs = player.subtitleTracks() }
+        }
     }
 }
 

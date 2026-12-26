@@ -35,6 +35,8 @@ final class AppState: ObservableObject {
     /// Phone-only playback (no monitor connected).
     @Published var localPlayer: PlayRequest?
     @Published var phoneTab = 0
+    /// Set when the monitor is unplugged mid-playback, so replugging resumes at the same spot.
+    var pendingResume: (url: String, position: Double)?
     let input = PassthroughSubject<PadAction, Never>()
     let settings = Settings.shared
 

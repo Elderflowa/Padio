@@ -89,6 +89,12 @@ final class ExternalSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        // Mid-playback unplug: remember the position and release the display so a replug restarts cleanly.
+        if case .player(let request)? = AppState.shared.stack.last, AppState.shared.localPlayer == nil {
+            let position = MPVPlayer.shared.position
+            if position > 1 { AppState.shared.pendingResume = (request.url.absoluteString, position) }
+            MPVPlayer.shared.stop()
+        }
         window = nil
         AppState.shared.externalConnected = false
     }
