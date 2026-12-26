@@ -54,7 +54,7 @@ jobs:
             -derivedDataPath build \
             -clonedSourcePackagesDirPath SourcePackages \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tee build.log | tail -n 40
+            build | tee build.log | tail -n 400
 
       - name: Package IPA
         run: |
@@ -64,6 +64,11 @@ jobs:
           zip -qry Padio.ipa Payload
           shasum -a 256 Padio.ipa
           ls -lh Padio.ipa
+
+      - name: Show compiler errors on failure
+        if: failure()
+        run: |
+          grep -nE "error:|Stack dump|^[0-9]+\. |Assertion|fatal" build.log | cut -c1-300 | head -40 || true
 
       - name: Upload build log on failure
         if: failure()
