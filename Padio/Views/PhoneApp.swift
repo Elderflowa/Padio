@@ -52,7 +52,7 @@ struct LocalPlayerCover: View {
 
     var body: some View {
         GeometryReader { geo in
-            PlayerScreen(request: request)
+            PlayerScreen(request: request, local: true)
                 .environment(\.u, max(geo.size.height, 1) / 1080)
                 .overlay(alignment: .topTrailing) {
                     Button { app.localPlayer = nil } label: {
@@ -390,10 +390,7 @@ struct PhoneStreamsView: View {
                     Button {
                         onPick(app.streamRequest(target.item, episode: target.episode, stream: stream))
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(stream.title).font(.subheadline.weight(.bold)).foregroundColor(Theme.accent)
-                            Text(stream.detail).font(.caption).foregroundColor(.secondary).lineLimit(3)
-                        }
+                        StreamRowBody(stream: stream, k: 0.6)
                     }
                 }
             }

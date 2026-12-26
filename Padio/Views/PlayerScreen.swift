@@ -29,6 +29,8 @@ final class PlayerHostView: UIView {
 
 struct PlayerScreen: View {
     let request: PlayRequest
+    /// True for the phone's own full-screen player (as opposed to the monitor's).
+    var local = false
     @EnvironmentObject var app: AppState
     @ObservedObject private var player = MPVPlayer.shared
     @Environment(\.u) private var u
@@ -93,6 +95,8 @@ struct PlayerScreen: View {
             if case .player? = app.stack.last, app.localPlayer == nil, position > 1 {
                 app.pendingResume = (request.url.absoluteString, position)
             }
+            // The monitor went away and playback moved to the phone: leave mpv running.
+            if !local && app.localPlayer != nil { return }
             ProgressStore.save(request.progressKey, position: position, duration: duration)
             if let id = request.jellyfinItemId { Task { await JellyfinClient.reportStopped(itemId: id, seconds: position) } }
             player.stop()
@@ -121,6 +125,8 @@ struct PlayerScreen: View {
             app.showToast("Subtitles: \(tracks[index - 1].title)")
         }
         subMenu = nil
+        lastInteraction = Date()
+        if player.isPaused { player.togglePause() }
     }
 
     private func subtitlePanel(_ tracks: [MPVPlayer.SubTrack]) -> some View {

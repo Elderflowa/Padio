@@ -87,16 +87,7 @@ struct StreamsView: View {
     }
 
     private func row(_ stream: StreamOption, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6 * u) {
-            Text(stream.title)
-                .font(.system(size: 28 * u, weight: .bold))
-                .foregroundColor(Theme.accent)
-                .lineLimit(1)
-            Text(stream.detail)
-                .font(.system(size: 24 * u))
-                .foregroundColor(.white.opacity(0.85))
-                .lineLimit(3)
-        }
+        StreamRowBody(stream: stream, k: u)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 28 * u)
         .padding(.vertical, 16 * u)
