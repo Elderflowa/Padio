@@ -180,6 +180,17 @@ enum AddonClient {
         return found.filter { seen.insert($0.id).inserted }
     }
 
+    /// Just the display name from the first addon that serves meta for this item.
+    static func metaName(type: String, id: String) async -> String? {
+        for addon in enabled {
+            guard let manifest = await manifest(for: addon), manifest.supports("meta", type: type, id: id),
+                  let response = await fetch(MetaResponse.self, "\(base(addon))/meta/\(type)/\(id).json"),
+                  let name = response.meta?.name, !name.isEmpty else { continue }
+            return name
+        }
+        return nil
+    }
+
     static func details(for media: MediaItem) async -> (MediaItem, [Episode]) {
         for addon in enabled {
             guard let manifest = await manifest(for: addon), manifest.supports("meta", type: media.type, id: media.id),

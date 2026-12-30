@@ -44,32 +44,91 @@ private extension View {
 // MARK: - Main menu
 
 struct PhoneSettings: View {
+    @ObservedObject private var nuvio = NuvioAccount.shared
+    @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var home = HomeModel.shared
+    @ObservedObject private var cast = CastManager.shared
+    @ObservedObject private var themes = ThemeStore.shared
+    @State private var confirmReload = false
+    @State private var castPicker = false
+
+    private func header(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.white.opacity(0.45))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6)
+            .padding(.bottom, -10)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 22) {
+                    SettingsCard {
+                        NavigationLink { NuvioAccountSettings() } label: {
+                            SettingsRowLabel(icon: "person.crop.circle.fill", title: "Account",
+                                             subtitle: nuvio.signedIn ? nuvio.email : "Local account · sign in to sync")
+                        }
+                    }
+                    header("Content")
                     SettingsCard {
                         NavigationLink { AddonsSettings() } label: {
-                            SettingsRowLabel(icon: "puzzlepiece.extension.fill", title: "Addons", subtitle: "Stremio addons, home rows and names")
+                            SettingsRowLabel(icon: "puzzlepiece.extension.fill", title: "Addons", subtitle: "\(AddonStore.shared.addons.count) installed")
+                        }
+                        Divider().padding(.leading, 78)
+                        NavigationLink { HomeRowsSettings() } label: {
+                            SettingsRowLabel(icon: "list.bullet.rectangle.fill", title: "Home rows", subtitle: "Show, hide, reorder and rename")
                         }
                         Divider().padding(.leading, 78)
                         NavigationLink { IntegrationsSettings() } label: {
                             SettingsRowLabel(icon: "link", title: "Integrations", subtitle: "Jellyfin and Torbox")
                         }
                     }
+                    header("Customize")
                     SettingsCard {
-                        NavigationLink { GeneralSettings() } label: {
-                            SettingsRowLabel(icon: "slider.horizontal.3", title: "General", subtitle: "Home layout, theme and reload")
+                        NavigationLink { ThemeSettings() } label: {
+                            SettingsRowLabel(icon: "paintpalette.fill", title: "Theme", subtitle: themes.current.name)
+                        }
+                        Divider().padding(.leading, 78)
+                        NavigationLink { HomeLayoutSettings() } label: {
+                            SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Hero banner", subtitle: CatalogPrefs.shared.heroEnabled ? "On" : "Off")
+                        }
+                        Divider().padding(.leading, 78)
+                        NavigationLink { LanguageSettings() } label: {
+                            SettingsRowLabel(icon: "globe", title: "Languages", subtitle: "Titles and subtitles")
+                        }
+                    }
+                    header("Tools")
+                    SettingsCard {
+                        Button { castPicker = true } label: {
+                            SettingsRowLabel(icon: "tv.and.mediabox", title: "Cast to device", subtitle: cast.connectedName.map { "Connected to \($0)" } ?? "Find a Chromecast")
+                        }
+                        Divider().padding(.leading, 78)
+                        NavigationLink { BackupSettings() } label: {
+                            SettingsRowLabel(icon: "externaldrive.fill", title: "Backup", subtitle: "Import and export")
+                        }
+                        Divider().padding(.leading, 78)
+                        Button { confirmReload = true } label: {
+                            SettingsRowLabel(icon: "arrow.clockwise", title: "Reload catalogs", subtitle: home.loading ? "Loading…" : "Fetch everything again")
                         }
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("Settings")
         }
         .buttonStyle(.plain)
+        .sheet(isPresented: $castPicker) { CastPickerSheet() }
+        .confirmationDialog("Reload all catalogs?", isPresented: $confirmReload, titleVisibility: .visible) {
+            Button("Reload", role: .destructive) { Task { await home.reload() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every row is fetched again.")
+        }
     }
 }
 
@@ -77,35 +136,14 @@ struct PhoneSettings: View {
 
 struct AddonsSettings: View {
     @ObservedObject private var addons = AddonStore.shared
-    @ObservedObject private var prefs = CatalogPrefs.shared
     @ObservedObject private var home = HomeModel.shared
     @State private var newAddon = ""
     @State private var status = ""
-    @State private var importing = false
-    @State private var exportURL: URL?
     @State private var editMode: EditMode = .inactive
-    @State private var renaming: HomeRow?
-    @State private var renameText = ""
 
     var body: some View {
         Form {
-            Section(header: Text("Backup"), footer: Text("Import a Nuvio or Padio backup. Export saves your addons, home row names, order, visibility and hero choices.")) {
-                Button("Import from file (.json)") { importing = true }
-                Button("Import from clipboard") {
-                    if let text = UIPasteboard.general.string, let data = text.data(using: .utf8) {
-                        status = addons.importJSON(data)
-                        Task { await home.reload() }
-                    } else { status = "Clipboard is empty" }
-                }
-                Button("Export backup") {
-                    guard let data = addons.exportJSON() else { status = "Couldn't build the export"; return }
-                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("padio-backup.json")
-                    do { try data.write(to: url); exportURL = url } catch { status = error.localizedDescription }
-                }
-                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
-            }
-            .listRowBackground(Theme.card)
-            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit (top right) to reorder or delete addons and home rows.")) {
+            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit (top right) to reorder or delete.")) {
                 ForEach($addons.addons) { $addon in
                     Toggle(isOn: $addon.enabled) {
                         VStack(alignment: .leading) {
@@ -117,9 +155,10 @@ struct AddonsSettings: View {
                 .onMove { addons.addons.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { addons.addons.remove(atOffsets: $0) }
                 .listRowBackground(Theme.card)
+            }
+            Section(header: Text("Add addon")) {
                 TextField("Addon URL (manifest or stremio://)", text: $newAddon)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    .listRowBackground(Theme.card)
                 Button("Add addon") {
                     let url = newAddon
                     status = "Adding…"
@@ -130,9 +169,34 @@ struct AddonsSettings: View {
                     }
                 }
                 .disabled(newAddon.trimmingCharacters(in: .whitespaces).isEmpty)
-                .listRowBackground(Theme.card)
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
             }
-            Section(header: Text("Home rows"), footer: Text("Switch rows off, drag to reorder (Edit) or tap the pencil to rename. Names show on the phone and the monitor.")) {
+            .listRowBackground(Theme.card)
+        }
+        .settingsPage()
+        .environment(\.editMode, $editMode)
+        .navigationTitle("Addons")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(editMode.isEditing ? "Done" : "Edit") {
+                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                }
+            }
+        }
+    }
+}
+
+struct HomeRowsSettings: View {
+    @ObservedObject private var prefs = CatalogPrefs.shared
+    @ObservedObject private var home = HomeModel.shared
+    @State private var editMode: EditMode = .inactive
+    @State private var renaming: HomeRow?
+    @State private var renameText = ""
+
+    var body: some View {
+        Form {
+            Section(footer: Text("Switch rows off, tap Edit to drag them into order, or tap the pencil to rename. Names show on the phone and the monitor.")) {
                 ForEach(prefs.ordered(home.allRows)) { row in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -164,7 +228,7 @@ struct AddonsSettings: View {
         }
         .settingsPage()
         .environment(\.editMode, $editMode)
-        .navigationTitle("Addons")
+        .navigationTitle("Home rows")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -185,6 +249,38 @@ struct AddonsSettings: View {
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
+    }
+}
+
+struct BackupSettings: View {
+    @ObservedObject private var addons = AddonStore.shared
+    @ObservedObject private var home = HomeModel.shared
+    @State private var status = ""
+    @State private var importing = false
+    @State private var exportURL: URL?
+
+    var body: some View {
+        Form {
+            Section(header: Text("Backup"), footer: Text("Import a Nuvio or Padio backup. Export saves your addons, home row names, order, visibility and hero choices.")) {
+                Button("Import from file (.json)") { importing = true }
+                Button("Import from clipboard") {
+                    if let text = UIPasteboard.general.string, let data = text.data(using: .utf8) {
+                        status = addons.importJSON(data)
+                        Task { await home.reload() }
+                    } else { status = "Clipboard is empty" }
+                }
+                Button("Export backup") {
+                    guard let data = addons.exportJSON() else { status = "Couldn't build the export"; return }
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("padio-backup.json")
+                    do { try data.write(to: url); exportURL = url } catch { status = error.localizedDescription }
+                }
+                if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
+            }
+            .listRowBackground(Theme.card)
+        }
+        .settingsPage()
+        .navigationTitle("Backup")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: Binding(get: { exportURL != nil }, set: { if !$0 { exportURL = nil } })) {
             if let exportURL { ActivityView(items: [exportURL]) }
         }
@@ -212,7 +308,7 @@ struct IntegrationsSettings: View {
 
     var body: some View {
         Form {
-            Section(header: Text("Jellyfin")) {
+            Section(header: HStack(spacing: 8) { JellyfinLogo().frame(width: 22, height: 22); Text("Jellyfin") }) {
                 TextField("Server (http://192.168.1.10:8096)", text: $settings.jellyfinURL)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 TextField("Username", text: $settings.jellyfinUser)
@@ -237,7 +333,6 @@ struct IntegrationsSettings: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .listRowBackground(Theme.card)
-            NuvioAccountSection()
         }
         .settingsPage()
         .navigationTitle("Integrations")
@@ -246,54 +341,6 @@ struct IntegrationsSettings: View {
 }
 
 // MARK: - General
-
-struct GeneralSettings: View {
-    @ObservedObject private var home = HomeModel.shared
-    @State private var confirmReload = false
-    @State private var castPicker = false
-    @ObservedObject private var cast = CastManager.shared
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                SettingsCard {
-                    NavigationLink { HomeLayoutSettings() } label: {
-                        SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home Layout", subtitle: "Hero banner and its catalogs")
-                    }
-                    Divider().padding(.leading, 78)
-                    NavigationLink { SubtitleSettings() } label: {
-                        SettingsRowLabel(icon: "captions.bubble.fill", title: "Subtitles", subtitle: Subtitles.languages.first { $0.0 == Settings.shared.subtitleLang }?.1 ?? "English")
-                    }
-                    Divider().padding(.leading, 78)
-                    Button { castPicker = true } label: {
-                        SettingsRowLabel(icon: "tv.and.mediabox", title: "Cast to device", subtitle: cast.connectedName.map { "Connected to \($0)" } ?? "Find a Chromecast")
-                    }
-                    Divider().padding(.leading, 78)
-                    NavigationLink { ThemeSettings() } label: {
-                        SettingsRowLabel(icon: "paintpalette.fill", title: "Theme", subtitle: "Colors for the whole app")
-                    }
-                    Divider().padding(.leading, 78)
-                    Button { confirmReload = true } label: {
-                        SettingsRowLabel(icon: "arrow.clockwise", title: "Reload catalogs", subtitle: home.loading ? "Loading…" : "Fetch everything again")
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-        }
-        .background(Theme.bg.ignoresSafeArea())
-        .navigationTitle("General")
-        .navigationBarTitleDisplayMode(.inline)
-        .buttonStyle(.plain)
-        .sheet(isPresented: $castPicker) { CastPickerSheet() }
-        .confirmationDialog("Reload all catalogs?", isPresented: $confirmReload, titleVisibility: .visible) {
-            Button("Reload", role: .destructive) { Task { await home.reload() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every row is fetched again.")
-        }
-    }
-}
 
 struct HomeLayoutSettings: View {
     @ObservedObject private var prefs = CatalogPrefs.shared
@@ -399,12 +446,29 @@ struct ActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-struct SubtitleSettings: View {
+struct LanguageSettings: View {
     @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var home = HomeModel.shared
 
     var body: some View {
         Form {
-            Section(footer: Text("Subtitles from your addons (like OpenSubtitles) in this language turn on automatically when playing and casting. You can switch tracks in the player.")) {
+            Section(header: Text("Titles"), footer: Text("Some catalogs list titles in romaji or another language. English looks up the English title for each item; Original keeps what the catalog says.")) {
+                ForEach([("english", "English"), ("original", "Original (as listed by the catalog)")], id: \.0) { code, name in
+                    Button {
+                        settings.titleLang = code
+                        home.retitle()
+                        home.resolveTitles()
+                    } label: {
+                        HStack {
+                            Text(name).foregroundColor(.white)
+                            Spacer()
+                            if settings.titleLang == code { Image(systemName: "checkmark").foregroundColor(Theme.accent) }
+                        }
+                    }
+                }
+            }
+            .listRowBackground(Theme.card)
+            Section(header: Text("Subtitles"), footer: Text("Subtitles from your addons (like OpenSubtitles) in this language turn on automatically when playing and casting. You can switch tracks in the player.")) {
                 ForEach(Subtitles.languages, id: \.0) { code, name in
                     Button {
                         settings.subtitleLang = code
@@ -420,13 +484,22 @@ struct SubtitleSettings: View {
             .listRowBackground(Theme.card)
         }
         .settingsPage()
-        .navigationTitle("Subtitles")
+        .navigationTitle("Languages")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 
 // MARK: - Nuvio account
+
+struct NuvioAccountSettings: View {
+    var body: some View {
+        Form { NuvioAccountSection() }
+            .settingsPage()
+            .navigationTitle("Account")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 struct NuvioAccountSection: View {
     @ObservedObject private var nuvio = NuvioAccount.shared
@@ -440,7 +513,9 @@ struct NuvioAccountSection: View {
 
     var body: some View {
         Section(header: Text("Nuvio account"),
-                footer: Text("Sign in with your Nuvio account to sync addons. Pull replaces your Padio addons; push replaces the ones on your account.")) {
+                footer: Text(nuvio.signedIn
+                    ? "Pull replaces your Padio addons; push replaces the ones on your account."
+                    : "You're using a local account. Sign in with Nuvio to sync addons.")) {
             if nuvio.signedIn {
                 Text(nuvio.email).foregroundColor(.secondary)
                 if profiles.count > 1 {
@@ -495,5 +570,34 @@ struct NuvioAccountSection: View {
     private func run(_ work: @escaping () async -> Void) {
         busy = true
         Task { await work(); busy = false }
+    }
+}
+
+
+// MARK: - Jellyfin logo
+
+struct JellyfinLogo: View {
+    private struct Tri: Shape {
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            p.closeSubpath()
+            return p
+        }
+    }
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let grad = LinearGradient(colors: [Color(red: 0.67, green: 0.36, blue: 0.76), Color(red: 0, green: 0.64, blue: 0.86)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+            ZStack {
+                Tri().fill(grad).padding(w * 0.1)
+                    .overlay(Tri().stroke(grad, style: StrokeStyle(lineWidth: w * 0.14, lineJoin: .round)).padding(w * 0.1))
+                Tri().fill(Color(red: 0.06, green: 0.07, blue: 0.1)).frame(width: w * 0.42, height: w * 0.42).offset(y: w * 0.1)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 }

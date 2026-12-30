@@ -94,6 +94,18 @@ final class NuvioAccount: ObservableObject {
         return (200..<300).contains(code) ? nil : (message(data) ?? "Push failed (\(code))")
     }
 
+    /// Signs in and replaces Padio's addons with the account's (profile 1 unless told otherwise).
+    func signInAndPull(email: String, password: String) async -> String? {
+        if let e = await signIn(email: email, password: password) { return e }
+        let list = await profiles() ?? []
+        let sel = list.first { $0.id == profileIndex } ?? list.first
+        let target = (sel?.usesPrimaryAddons ?? false) ? 1 : (sel?.id ?? 1)
+        if let addons = await addons(profile: target), !addons.isEmpty {
+            await MainActor.run { AddonStore.shared.addons = addons }
+        }
+        return nil
+    }
+
     // MARK: HTTP
 
     private func authed(_ path: String, body: [String: Any]?) async -> (Data, Int)? {

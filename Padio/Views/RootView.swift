@@ -56,9 +56,16 @@ struct RootView: View {
 struct PhoneRoot: View {
     @ObservedObject private var app = AppState.shared
     @ObservedObject private var themes = ThemeStore.shared
+    @ObservedObject private var settings = Settings.shared
 
     var body: some View {
-        PhoneApp()
+        Group {
+            if settings.onboarded {
+                PhoneApp()
+            } else {
+                WelcomeView()
+            }
+        }
             .id(themes.currentId)
             .tint(themes.current.accent)
             .environmentObject(app)

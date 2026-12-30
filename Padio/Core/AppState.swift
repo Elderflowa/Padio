@@ -103,7 +103,14 @@ final class Settings: ObservableObject {
     /// Preferred subtitle language (ISO 639-2) or "off".
     @Published var subtitleLang: String { didSet { defaults.set(subtitleLang, forKey: "subtitleLang") } }
 
+    /// "english" (default) looks up English titles; "original" keeps the catalog's names.
+    @Published var titleLang: String { didSet { defaults.set(titleLang, forKey: "titleLang") } }
+    /// False until the user has signed in or chosen a local account on first launch.
+    @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "onboarded") } }
+
     init() {
+        titleLang = defaults.string(forKey: "titleLang") ?? "english"
+        onboarded = defaults.bool(forKey: "onboarded")
         torboxKey = defaults.string(forKey: "torboxKey") ?? ""
         jellyfinURL = defaults.string(forKey: "jellyfinURL") ?? ""
         jellyfinUser = defaults.string(forKey: "jellyfinUser") ?? ""

@@ -10,6 +10,8 @@ final class HomeModel: ObservableObject {
     @Published var col = 0
     @Published var loading = false
     private var loaded = false
+    private var rawRows: [HomeRow] = []
+    private var titleTask: Task<Void, Never>?
 
     var selected: MediaItem? {
         guard rows.indices.contains(row), rows[row].items.indices.contains(col) else { return nil }
@@ -27,12 +29,54 @@ final class HomeModel: ObservableObject {
         async let jellyfin = JellyfinClient.homeRows()
         async let addons = AddonClient.catalogRows()
         let fetched = await jellyfin + addons
-        allRows = fetched
-        applyPrefs()
+        rawRows = fetched
+        retitle()
         row = 0
         col = 0
         loaded = true
         loading = false
+        resolveTitles()
+    }
+
+    /// Rebuilds `allRows` from the catalog rows, using resolved English titles when that's the preference.
+    @MainActor
+    func retitle() {
+        if Settings.shared.titleLang == "english" {
+            allRows = rawRows.map { row in
+                HomeRow(id: row.id, title: row.title, items: row.items.map { item in
+                    var i = item
+                    if let t = TitleResolver.cached(item) { i.name = t }
+                    return i
+                })
+            }
+        } else {
+            allRows = rawRows
+        }
+        applyPrefs()
+    }
+
+    /// Looks up English names for catalog items (non-IMDb ids, e.g. anime) in the background.
+    @MainActor
+    func resolveTitles() {
+        titleTask?.cancel()
+        guard Settings.shared.titleLang == "english" else { return }
+        var seen = Set<String>()
+        let pending = rawRows.flatMap(\.items).filter { item in
+            TitleResolver.needsLookup(item) && seen.insert(TitleResolver.key(item)).inserted
+        }
+        guard !pending.isEmpty else { return }
+        titleTask = Task { [weak self] in
+            var index = 0
+            while index < pending.count, !Task.isCancelled {
+                let batch = Array(pending[index..<min(index + 8, pending.count)])
+                index += 8
+                await withTaskGroup(of: Void.self) { group in
+                    for item in batch { group.addTask { await TitleResolver.resolve(item) } }
+                }
+                TitleResolver.flush()
+                await self?.retitle()
+            }
+        }
     }
 
     /// Re-applies hidden/ordered preferences without refetching.
