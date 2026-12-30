@@ -16,6 +16,8 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install XcodeGen
         run: |
@@ -85,7 +87,23 @@ jobs:
           set -euo pipefail
           tag="build-$(git rev-parse --short=7 HEAD)-${GITHUB_RUN_NUMBER}"
           sha="$(shasum -a 256 Padio.ipa | awk '{print $1}')"
+          prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          prev_sha=$(echo "${prev}" | sed -E 's/^build-([0-9a-f]+)-.*/\1/')
+          if [ -n "${prev_sha}" ] && git cat-file -e "${prev_sha}^{commit}" 2>/dev/null; then
+            range="${prev_sha}..HEAD"
+          else
+            range="-n 10"
+          fi
+          {
+            echo "## Changes"
+            git log ${range} --no-merges --format='- %s%n%w(0,2,2)%b' \
+              | grep -v -E '^ *(Co-Authored-By|Claude-Session):' | grep -v -E '^ *$'
+            echo
+            echo "Unsigned IPA. Sideload with AltStore, Sideloadly or similar."
+            echo
+            echo "SHA-256: ${sha}"
+          } > notes.md
           gh release create "${tag}" Padio.ipa \
             --title "Padio ${tag}" --prerelease \
-            --notes "Unsigned IPA. Sideload with AltStore, Sideloadly or similar. SHA-256: ${sha}"
+            --notes-file notes.md
           echo "Released ${tag}"
