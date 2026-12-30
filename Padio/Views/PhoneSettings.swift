@@ -237,6 +237,7 @@ struct IntegrationsSettings: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .listRowBackground(Theme.card)
+            NuvioAccountSection()
         }
         .settingsPage()
         .navigationTitle("Integrations")
@@ -421,5 +422,78 @@ struct SubtitleSettings: View {
         .settingsPage()
         .navigationTitle("Subtitles")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+// MARK: - Nuvio account
+
+struct NuvioAccountSection: View {
+    @ObservedObject private var nuvio = NuvioAccount.shared
+    @ObservedObject private var store = AddonStore.shared
+    @State private var email = ""
+    @State private var password = ""
+    @State private var profiles: [NuvioAccount.Profile] = []
+    @State private var status = ""
+    @State private var busy = false
+    @State private var confirmPush = false
+
+    var body: some View {
+        Section(header: Text("Nuvio account"),
+                footer: Text("Sign in with your Nuvio account to sync addons. Pull replaces your Padio addons; push replaces the ones on your account.")) {
+            if nuvio.signedIn {
+                Text(nuvio.email).foregroundColor(.secondary)
+                if profiles.count > 1 {
+                    Picker("Profile", selection: $nuvio.profileIndex) {
+                        ForEach(profiles) { Text($0.name).tag($0.id) }
+                    }
+                }
+                Button("Pull addons from Nuvio") { run { await pull() } }.disabled(busy)
+                Button("Push addons to Nuvio") { confirmPush = true }.disabled(busy)
+                Button("Sign out", role: .destructive) { nuvio.signOut(); profiles = []; status = "" }
+            } else {
+                TextField("Email", text: $email)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
+                SecureField("Password", text: $password)
+                Button(busy ? "Signing in…" : "Sign in") {
+                    run {
+                        if let e = await nuvio.signIn(email: email, password: password) { status = e; return }
+                        password = ""
+                        profiles = await nuvio.profiles() ?? []
+                        await pull()
+                    }
+                }.disabled(busy || email.isEmpty || password.isEmpty)
+            }
+            if !status.isEmpty { Text(status).font(.footnote).foregroundColor(.secondary) }
+        }
+        .listRowBackground(Theme.card)
+        .task { if nuvio.signedIn && profiles.isEmpty { profiles = await nuvio.profiles() ?? [] } }
+        .alert("Replace addons on your Nuvio account?", isPresented: $confirmPush) {
+            Button("Cancel", role: .cancel) {}
+            Button("Push", role: .destructive) {
+                run {
+                    let p = effectiveProfile()
+                    status = await nuvio.pushAddons(store.addons, profile: p) ?? "Pushed \(store.addons.count) addons"
+                }
+            }
+        } message: { Text("Addons on Nuvio that aren't in Padio will be removed.") }
+    }
+
+    private func effectiveProfile() -> Int {
+        let sel = profiles.first { $0.id == nuvio.profileIndex }
+        return (sel?.usesPrimaryAddons ?? false) ? 1 : nuvio.profileIndex
+    }
+
+    private func pull() async {
+        guard let list = await nuvio.addons(profile: effectiveProfile()) else { status = "Couldn't load addons"; return }
+        if list.isEmpty { status = "No addons on this profile"; return }
+        await MainActor.run { store.addons = list }
+        status = "Pulled \(list.count) addons"
+        await HomeModel.shared.reload()
+    }
+
+    private func run(_ work: @escaping () async -> Void) {
+        busy = true
+        Task { await work(); busy = false }
     }
 }
