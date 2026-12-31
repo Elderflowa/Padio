@@ -453,33 +453,29 @@ struct LanguageSettings: View {
     var body: some View {
         Form {
             Section(header: Text("Titles"), footer: Text("Some catalogs list titles in romaji or another language. English looks up the English title for each item; Original keeps what the catalog says.")) {
-                ForEach([("english", "English"), ("original", "Original (as listed by the catalog)")], id: \.0) { code, name in
-                    Button {
+                Picker("Titles", selection: Binding(
+                    get: { settings.titleLang },
+                    set: { code in
                         settings.titleLang = code
                         home.retitle()
                         home.resolveTitles()
-                    } label: {
-                        HStack {
-                            Text(name).foregroundColor(.white)
-                            Spacer()
-                            if settings.titleLang == code { Image(systemName: "checkmark").foregroundColor(Theme.accent) }
-                        }
                     }
+                )) {
+                    Text("English").tag("english")
+                    Text("Original (as listed)").tag("original")
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
             .listRowBackground(Theme.card)
             Section(header: Text("Subtitles"), footer: Text("Subtitles from your addons (like OpenSubtitles) in this language turn on automatically when playing and casting. You can switch tracks in the player.")) {
-                ForEach(Subtitles.languages, id: \.0) { code, name in
-                    Button {
-                        settings.subtitleLang = code
-                    } label: {
-                        HStack {
-                            Text(name).foregroundColor(.white)
-                            Spacer()
-                            if settings.subtitleLang == code { Image(systemName: "checkmark").foregroundColor(Theme.accent) }
-                        }
+                Picker("Subtitles", selection: $settings.subtitleLang) {
+                    ForEach(Subtitles.languages, id: \.0) { code, name in
+                        Text(name).tag(code)
                     }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
             .listRowBackground(Theme.card)
         }
