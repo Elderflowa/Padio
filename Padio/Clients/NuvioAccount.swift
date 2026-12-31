@@ -14,16 +14,16 @@ final class NuvioAccount: ObservableObject {
 
     private let d = UserDefaults.standard
     @Published var email: String { didSet { d.set(email, forKey: "nuvioEmail") } }
-    @Published var accessToken: String { didSet { d.set(accessToken, forKey: "nuvioAccess") } }
-    @Published var refreshToken: String { didSet { d.set(refreshToken, forKey: "nuvioRefresh") } }
+    @Published var accessToken: String { didSet { Keychain.set(accessToken, for: "nuvioAccess") } }
+    @Published var refreshToken: String { didSet { Keychain.set(refreshToken, for: "nuvioRefresh") } }
     @Published var profileIndex: Int { didSet { d.set(profileIndex, forKey: "nuvioProfile") } }
 
     var signedIn: Bool { !refreshToken.isEmpty }
 
     init() {
         email = d.string(forKey: "nuvioEmail") ?? ""
-        accessToken = d.string(forKey: "nuvioAccess") ?? ""
-        refreshToken = d.string(forKey: "nuvioRefresh") ?? ""
+        accessToken = Keychain.migrated("nuvioAccess")
+        refreshToken = Keychain.migrated("nuvioRefresh")
         let p = d.integer(forKey: "nuvioProfile")
         profileIndex = p == 0 ? 1 : p
     }

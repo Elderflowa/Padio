@@ -94,11 +94,11 @@ final class Settings: ObservableObject {
     static let shared = Settings()
     private let defaults = UserDefaults.standard
 
-    @Published var torboxKey: String { didSet { defaults.set(torboxKey, forKey: "torboxKey") } }
+    @Published var torboxKey: String { didSet { Keychain.set(torboxKey, for: "torboxKey") } }
     @Published var jellyfinURL: String { didSet { defaults.set(jellyfinURL, forKey: "jellyfinURL") } }
     @Published var jellyfinUser: String { didSet { defaults.set(jellyfinUser, forKey: "jellyfinUser") } }
-    @Published var jellyfinPassword: String { didSet { defaults.set(jellyfinPassword, forKey: "jellyfinPassword") } }
-    @Published var jellyfinToken: String { didSet { defaults.set(jellyfinToken, forKey: "jellyfinToken") } }
+    @Published var jellyfinPassword: String { didSet { Keychain.set(jellyfinPassword, for: "jellyfinPassword") } }
+    @Published var jellyfinToken: String { didSet { Keychain.set(jellyfinToken, for: "jellyfinToken") } }
     @Published var jellyfinUserId: String { didSet { defaults.set(jellyfinUserId, forKey: "jellyfinUserId") } }
     /// Preferred subtitle language (ISO 639-2) or "off".
     @Published var subtitleLang: String { didSet { defaults.set(subtitleLang, forKey: "subtitleLang") } }
@@ -111,11 +111,11 @@ final class Settings: ObservableObject {
     init() {
         titleLang = defaults.string(forKey: "titleLang") ?? "english"
         onboarded = defaults.bool(forKey: "onboarded")
-        torboxKey = defaults.string(forKey: "torboxKey") ?? ""
+        torboxKey = Keychain.migrated("torboxKey")
         jellyfinURL = defaults.string(forKey: "jellyfinURL") ?? ""
         jellyfinUser = defaults.string(forKey: "jellyfinUser") ?? ""
-        jellyfinPassword = defaults.string(forKey: "jellyfinPassword") ?? ""
-        jellyfinToken = defaults.string(forKey: "jellyfinToken") ?? ""
+        jellyfinPassword = Keychain.migrated("jellyfinPassword")
+        jellyfinToken = Keychain.migrated("jellyfinToken")
         jellyfinUserId = defaults.string(forKey: "jellyfinUserId") ?? ""
         subtitleLang = defaults.string(forKey: "subtitleLang") ?? "eng"
     }
