@@ -368,6 +368,7 @@ struct HomeLayoutSettings: View {
                                     Image(systemName: "circle").foregroundColor(.white.opacity(0.3))
                                 }
                             }
+                            .contentShape(Rectangle())
                         }
                     }
                 }
