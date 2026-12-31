@@ -213,7 +213,7 @@ struct PhoneBrowse: View {
             .ignoresSafeArea(edges: showHero ? .top : [])
             .navigationTitle("Padio")
             .toolbar(showHero ? .hidden : .automatic, for: .navigationBar)
-            .refreshable { await home.reload() }
+            .refreshable { await Task { await home.reload() }.value }
         }
         .task { await home.loadIfNeeded() }
     }

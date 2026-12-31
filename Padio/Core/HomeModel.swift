@@ -29,6 +29,11 @@ final class HomeModel: ObservableObject {
         async let jellyfin = JellyfinClient.homeRows()
         async let addons = AddonClient.catalogRows()
         let fetched = await jellyfin + addons
+        // A failed refresh (offline, cancelled) shouldn't wipe what's already on screen.
+        if fetched.isEmpty, !rawRows.isEmpty {
+            loading = false
+            return
+        }
         rawRows = fetched
         retitle()
         row = 0
