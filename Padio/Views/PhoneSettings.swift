@@ -77,10 +77,6 @@ struct PhoneSettings: View {
                             SettingsRowLabel(icon: "puzzlepiece.extension.fill", title: "Addons", subtitle: "\(AddonStore.shared.addons.count) installed")
                         }
                         Divider().padding(.leading, 78)
-                        NavigationLink { HomeRowsSettings() } label: {
-                            SettingsRowLabel(icon: "list.bullet.rectangle.fill", title: "Home rows", subtitle: "Show, hide, reorder and rename")
-                        }
-                        Divider().padding(.leading, 78)
                         NavigationLink { IntegrationsSettings() } label: {
                             SettingsRowLabel(icon: "link", title: "Integrations", subtitle: "Jellyfin and Torbox")
                         }
@@ -92,7 +88,7 @@ struct PhoneSettings: View {
                         }
                         Divider().padding(.leading, 78)
                         NavigationLink { HomeLayoutSettings() } label: {
-                            SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home layout", subtitle: "Catalogs and hero banner")
+                            SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home layout", subtitle: "Rows, order and hero banner")
                         }
                         Divider().padding(.leading, 78)
                         NavigationLink { LanguageSettings() } label: {
@@ -192,11 +188,11 @@ struct EditButton2: View {
     }
 }
 
-struct HomeRowsSettings: View {
+struct HomeLayoutSettings: View {
     @ObservedObject private var prefs = CatalogPrefs.shared
     @ObservedObject private var home = HomeModel.shared
     @ObservedObject private var addons = AddonStore.shared
-    @State private var editMode: EditMode = .inactive
+    @State private var heroOpen = false
     @State private var renaming: HomeRow?
     @State private var renameText = ""
 
@@ -261,7 +257,7 @@ struct HomeRowsSettings: View {
     @ViewBuilder
     private func section(_ title: String, _ subtitle: String, _ g: Group, master: Binding<Bool>?, first: Bool = false) -> some View {
         let list = rows(g)
-        Section(header: HStack { Text(title.uppercased()); Spacer(); if first { EditButton2(editMode: $editMode) } }) {
+        Section(header: Text(title.uppercased())) {
             if let master {
                 Toggle(isOn: master) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -295,10 +291,36 @@ struct HomeRowsSettings: View {
             if !rows(.jellyfin).isEmpty {
                 section("Jellyfin", "", .jellyfin, master: nil)
             }
+            Section(header: Text("HERO BANNER"), footer: Text("The hero banner shows at the top of Browse on the phone. The monitor layout isn't affected.")) {
+                Toggle("Hero section", isOn: $prefs.heroEnabled)
+                if prefs.heroEnabled {
+                    DisclosureGroup(isExpanded: $heroOpen) {
+                        if home.allRows.isEmpty { Text("No catalogs loaded yet").foregroundColor(.secondary) }
+                        ForEach(home.allRows) { row in
+                            Button { prefs.toggleHero(row.id) } label: {
+                                HStack {
+                                    Text(prefs.title(row)).foregroundColor(.white)
+                                    Spacer()
+                                    Image(systemName: prefs.heroIds.contains(row.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundColor(prefs.heroIds.contains(row.id) ? Theme.accent : .white.opacity(0.3))
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hero catalogs").font(.system(size: 17, weight: .semibold))
+                            Text("Pick up to two (\(prefs.heroIds.count) chosen)").font(.system(size: 13)).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+            .listRowBackground(Theme.card)
         }
         .settingsPage()
-        .environment(\.editMode, $editMode)
-        .navigationTitle("Home rows")
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Home layout")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Rename row", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
@@ -404,54 +426,6 @@ struct IntegrationsSettings: View {
 }
 
 // MARK: - General
-
-struct HomeLayoutSettings: View {
-    @ObservedObject private var prefs = CatalogPrefs.shared
-    @ObservedObject private var home = HomeModel.shared
-
-    var body: some View {
-        Form {
-            Section(header: Text("Catalogs"), footer: Text("Built-in catalogs (Top 10, New, Top Rated and genres) work without any addons. Turn addon catalogs off to quickly see only those.")) {
-                Toggle("Built-in catalogs", isOn: Binding(
-                    get: { prefs.builtinEnabled },
-                    set: { prefs.builtinEnabled = $0; Task { await home.reload() } }))
-                Toggle("Addon catalogs", isOn: Binding(
-                    get: { prefs.addonCatalogsEnabled },
-                    set: { prefs.addonCatalogsEnabled = $0; Task { await home.reload() } }))
-            }
-            .listRowBackground(Theme.card)
-            Section(header: Text("Hero banner"), footer: Text("The hero banner shows at the top of Browse on the phone. The monitor layout isn't affected.")) {
-                Toggle("Hero section", isOn: $prefs.heroEnabled)
-            }
-            .listRowBackground(Theme.card)
-            if prefs.heroEnabled {
-                Section(header: Text("Hero catalogs"), footer: Text("Pick up to two. Picking a third replaces the oldest.")) {
-                    if home.allRows.isEmpty { Text("No catalogs loaded yet").foregroundColor(.secondary) }
-                    ForEach(home.allRows) { row in
-                        Button {
-                            prefs.toggleHero(row.id)
-                        } label: {
-                            HStack {
-                                Text(prefs.title(row)).foregroundColor(.white)
-                                Spacer()
-                                if prefs.heroIds.contains(row.id) {
-                                    Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.accent)
-                                } else {
-                                    Image(systemName: "circle").foregroundColor(.white.opacity(0.3))
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-                .listRowBackground(Theme.card)
-            }
-        }
-        .settingsPage()
-        .navigationTitle("Home Layout")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 struct ThemeSettings: View {
     @ObservedObject private var themes = ThemeStore.shared
