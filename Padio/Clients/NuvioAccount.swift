@@ -10,6 +10,16 @@ final class NuvioAccount: ObservableObject {
         var id: Int            // profile_index
         var name: String
         var usesPrimaryAddons: Bool
+        var avatarId: String? = nil
+        var avatarURL: String? = nil
+        var colorHex: String? = nil
+    }
+
+    struct Stats {
+        var watching = 0
+        var saved = 0
+        var watched = 0
+        var watchedSeconds: Double = 0
     }
 
     private let d = UserDefaults.standard
@@ -69,8 +79,12 @@ final class NuvioAccount: ObservableObject {
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
         return arr.compactMap { o in
             guard let i = o["profile_index"] as? Int else { return nil }
+            let custom = o["avatar_url"] as? String
             return Profile(id: i, name: o["name"] as? String ?? "Profile \(i)",
-                           usesPrimaryAddons: o["uses_primary_addons"] as? Bool ?? false)
+                           usesPrimaryAddons: o["uses_primary_addons"] as? Bool ?? false,
+                           avatarId: o["avatar_id"] as? String,
+                           avatarURL: (custom?.isEmpty ?? true) ? nil : custom,
+                           colorHex: o["avatar_color_hex"] as? String)
         }.sorted { $0.id < $1.id }
     }
 
@@ -104,6 +118,37 @@ final class NuvioAccount: ObservableObject {
             await MainActor.run { AddonStore.shared.addons = addons }
         }
         return nil
+    }
+
+    /// Picture for a profile: its custom URL, or the catalog avatar it picked.
+    func avatar(for profile: Profile) async -> URL? {
+        if let u = profile.avatarURL, let url = URL(string: u) { return url }
+        guard let id = profile.avatarId else { return nil }
+        let (data, code) = await request("/rest/v1/rpc/get_avatar_catalog", body: [:], auth: false)
+        guard code == 200, let arr = try? JSONSerialization.jsonObject(with: data ?? Data()) as? [[String: Any]],
+              let entry = arr.first(where: { ($0["id"] as? String) == id }),
+              let path = entry["storage_path"] as? String else { return nil }
+        return URL(string: Self.base + "/storage/v1/object/public/" + path)
+    }
+
+    func stats(profile: Int) async -> Stats? {
+        var out = Stats()
+        if let (data, code) = await authed("/rest/v1/rpc/get_sync_overview", body: [:]), code == 200,
+           let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            func count(_ key: String) -> Int { ((o[key] as? [String: Any])?["\(profile)"] as? Int) ?? 0 }
+            out.saved = count("library_items")
+            out.watched = count("watched_items")
+        }
+        if let (data, code) = await authed("/rest/v1/rpc/sync_pull_watch_progress", body: ["p_profile_id": profile, "p_limit": 200]),
+           code == 200, let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            for e in arr {
+                let pos = (e["position"] as? Double) ?? Double(e["position"] as? Int ?? 0)
+                let dur = (e["duration"] as? Double) ?? Double(e["duration"] as? Int ?? 0)
+                out.watchedSeconds += pos / 1000
+                if dur <= 0 || pos / dur < 0.9 { out.watching += 1 }
+            }
+        }
+        return out
     }
 
     // MARK: HTTP

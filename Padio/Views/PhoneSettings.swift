@@ -499,11 +499,84 @@ struct LanguageSettings: View {
 // MARK: - Nuvio account
 
 struct NuvioAccountSettings: View {
+    @ObservedObject private var nuvio = NuvioAccount.shared
+    @State private var profile: NuvioAccount.Profile?
+    @State private var avatar: URL?
+    @State private var stats: NuvioAccount.Stats?
+
+    private func hours(_ seconds: Double) -> String {
+        let h = Int(seconds / 3600)
+        return h >= 24 ? "\(h / 24)d \(h % 24)h" : (h > 0 ? "\(h)h \(Int(seconds / 60) % 60)m" : "\(Int(seconds / 60))m")
+    }
+
+    private func color(_ hex: String?) -> Color {
+        guard let hex, hex.hasPrefix("#"), let v = UInt32(hex.dropFirst(), radix: 16) else { return Theme.accent }
+        return Color(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
+    }
+
+    private func stat(_ icon: String, _ value: String, _ label: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).foregroundColor(Theme.accent)
+            Text(value).font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.caption).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+    }
+
     var body: some View {
-        Form { NuvioAccountSection() }
-            .settingsPage()
-            .navigationTitle("Account")
-            .navigationBarTitleDisplayMode(.inline)
+        Form {
+            if nuvio.signedIn {
+                Section {
+                    VStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(color(profile?.colorHex))
+                            Text(String((profile?.name ?? nuvio.email).prefix(1)).uppercased())
+                                .font(.system(size: 44, weight: .bold)).foregroundColor(.white)
+                            if let avatar {
+                                AsyncImage(url: avatar) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: { Color.clear }
+                                .clipShape(Circle())
+                            }
+                        }
+                        .frame(width: 110, height: 110)
+                        .overlay(Circle().stroke(Theme.accent.opacity(0.6), lineWidth: 3))
+                        Text(profile?.name ?? "Nuvio account").font(.system(size: 28, weight: .bold))
+                        Text(nuvio.email).font(.subheadline).foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+                }
+                .listRowBackground(Color.clear)
+                Section {
+                    HStack(spacing: 10) {
+                        stat("play.fill", stats.map { "\($0.watching)" } ?? "–", "Watching")
+                        stat("bookmark.fill", stats.map { "\($0.saved)" } ?? "–", "Saved")
+                        stat("checkmark.circle.fill", stats.map { "\($0.watched)" } ?? "–", "Watched")
+                    }
+                    stat("clock.fill", stats.map { hours($0.watchedSeconds) } ?? "–", "Watch time tracked in your progress")
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
+            NuvioAccountSection()
+        }
+        .settingsPage()
+        .navigationTitle(nuvio.signedIn ? "Profile" : "Account")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(nuvio.signedIn)-\(nuvio.profileIndex)") { await load() }
+    }
+
+    private func load() async {
+        guard nuvio.signedIn else { return }
+        let all = await nuvio.profiles() ?? []
+        let sel = all.first { $0.id == nuvio.profileIndex } ?? all.first
+        profile = sel
+        async let pic = sel.map { nuvio.avatar(for: $0) }
+        async let st = nuvio.stats(profile: sel?.id ?? nuvio.profileIndex)
+        avatar = await pic ?? nil
+        stats = await st
     }
 }
 
@@ -523,7 +596,6 @@ struct NuvioAccountSection: View {
                     ? "Pull replaces your Padio addons; push replaces the ones on your account."
                     : "You're using a local account. Sign in with Nuvio to sync addons.")) {
             if nuvio.signedIn {
-                Text(nuvio.email).foregroundColor(.secondary)
                 if profiles.count > 1 {
                     Picker("Profile", selection: $nuvio.profileIndex) {
                         ForEach(profiles) { Text($0.name).tag($0.id) }
@@ -531,7 +603,9 @@ struct NuvioAccountSection: View {
                 }
                 Button("Pull addons from Nuvio") { run { await pull() } }.disabled(busy)
                 Button("Push addons to Nuvio") { confirmPush = true }.disabled(busy)
-                Button("Sign out", role: .destructive) { nuvio.signOut(); profiles = []; status = "" }
+                Button(role: .destructive) { nuvio.signOut(); profiles = []; status = "" } label: {
+                    HStack { Spacer(); Text("Log out").fontWeight(.semibold); Spacer() }
+                }
             } else {
                 TextField("Email", text: $email)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
