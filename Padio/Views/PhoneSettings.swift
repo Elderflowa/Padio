@@ -573,9 +573,8 @@ struct NuvioAccountSettings: View {
         let all = await nuvio.profiles() ?? []
         let sel = all.first { $0.id == nuvio.profileIndex } ?? all.first
         profile = sel
-        async let pic = sel.map { nuvio.avatar(for: $0) }
         async let st = nuvio.stats(profile: sel?.id ?? nuvio.profileIndex)
-        avatar = await pic ?? nil
+        if let sel { avatar = await nuvio.avatar(for: sel) }
         stats = await st
     }
 }
