@@ -143,7 +143,7 @@ struct AddonsSettings: View {
 
     var body: some View {
         Form {
-            Section(header: Text("Installed addons"), footer: Text("Earlier addons are asked first. Tap Edit (top right) to reorder or delete.")) {
+            Section(header: HStack { Text("INSTALLED ADDONS"); Spacer(); EditButton2(editMode: $editMode) }, footer: Text("Earlier addons are asked first. Tap Edit (top right) to reorder or delete.")) {
                 ForEach($addons.addons) { $addon in
                     Toggle(isOn: $addon.enabled) {
                         VStack(alignment: .leading) {
@@ -177,66 +177,129 @@ struct AddonsSettings: View {
         .environment(\.editMode, $editMode)
         .navigationTitle("Addons")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(editMode.isEditing ? "Done" : "Edit") {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                }
-            }
+    }
+}
+
+struct EditButton2: View {
+    @Binding var editMode: EditMode
+    var body: some View {
+        Button(editMode.isEditing ? "Done" : "Edit") {
+            withAnimation { editMode = editMode.isEditing ? .inactive : .active }
         }
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundColor(Theme.accent)
+        .textCase(nil)
     }
 }
 
 struct HomeRowsSettings: View {
     @ObservedObject private var prefs = CatalogPrefs.shared
     @ObservedObject private var home = HomeModel.shared
+    @ObservedObject private var addons = AddonStore.shared
     @State private var editMode: EditMode = .inactive
     @State private var renaming: HomeRow?
     @State private var renameText = ""
 
-    var body: some View {
-        Form {
-            Section(footer: Text("Switch rows off, tap Edit to drag them into order, or tap the pencil to rename. Names show on the phone and the monitor.")) {
-                ForEach(prefs.ordered(home.allRows)) { row in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(prefs.title(row))
-                            if prefs.title(row) != row.title {
-                                Text(row.title).font(.caption2).foregroundColor(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Button {
-                            renameText = prefs.names[row.id] ?? row.title
-                            renaming = row
-                        } label: { Image(systemName: "pencil") }
-                            .buttonStyle(.borderless)
-                        Toggle("", isOn: Binding(
-                            get: { !prefs.hidden.contains(row.id) },
-                            set: { _ in prefs.toggle(row.id); home.applyPrefs() }
-                        )).labelsHidden()
+    private enum Group { case builtin, addon, jellyfin }
+
+    private func group(of row: HomeRow) -> Group {
+        if row.id.hasPrefix("builtin:") { return .builtin }
+        if row.id.hasPrefix("addon:") { return .addon }
+        return .jellyfin
+    }
+
+    private func rows(_ g: Group) -> [HomeRow] { prefs.ordered(home.allRows).filter { group(of: $0) == g } }
+
+    private func source(_ row: HomeRow) -> String {
+        switch group(of: row) {
+        case .builtin: return "Built-in"
+        case .jellyfin: return "Jellyfin"
+        case .addon:
+            let url = row.id.dropFirst("addon:".count)
+            return addons.addons.first { url.hasPrefix($0.url) }?.name ?? "Addon"
+        }
+    }
+
+    private func line(_ row: HomeRow) -> String {
+        var parts = [prefs.hidden.contains(row.id) ? "Hidden" : "Visible"]
+        if prefs.heroEnabled, prefs.heroIds.contains(row.id) { parts.append("Hero source") }
+        return parts.joined(separator: " • ")
+    }
+
+    private func move(_ g: Group, _ source: IndexSet, _ destination: Int) {
+        var ids = rows(g).map { $0.id }
+        ids.move(fromOffsets: source, toOffset: destination)
+        // Write the group's new order back into the slots it already occupied.
+        var all = prefs.ordered(home.allRows).map { $0.id }
+        let slots = all.indices.filter { group(of: prefs.ordered(home.allRows)[$0]) == g }
+        for (slot, id) in zip(slots, ids) { all[slot] = id }
+        prefs.order = all
+        home.applyPrefs()
+    }
+
+    private func rowView(_ row: HomeRow) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(prefs.title(row)).font(.system(size: 17, weight: .semibold))
+                Text(source(row)).font(.system(size: 14)).foregroundColor(.secondary)
+                Text(line(row)).font(.system(size: 13)).foregroundColor(.secondary.opacity(0.8))
+            }
+            Spacer()
+            Button {
+                renameText = prefs.names[row.id] ?? row.title
+                renaming = row
+            } label: { Image(systemName: "pencil").foregroundColor(Theme.accent) }
+                .buttonStyle(.borderless)
+            Toggle("", isOn: Binding(
+                get: { !prefs.hidden.contains(row.id) },
+                set: { _ in prefs.toggle(row.id); home.applyPrefs() }
+            )).labelsHidden()
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ subtitle: String, _ g: Group, master: Binding<Bool>?, first: Bool = false) -> some View {
+        let list = rows(g)
+        Section(header: HStack { Text(title.uppercased()); Spacer(); if first { EditButton2(editMode: $editMode) } }) {
+            if let master {
+                Toggle(isOn: master) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.system(size: 17, weight: .semibold))
+                        Text(subtitle).font(.system(size: 13)).foregroundColor(.secondary)
                     }
                 }
-                .onMove { source, destination in
-                    var ids = prefs.ordered(home.allRows).map { $0.id }
-                    ids.move(fromOffsets: source, toOffset: destination)
-                    prefs.order = ids
-                    home.applyPrefs()
-                }
                 .listRowBackground(Theme.card)
+            }
+            if master?.wrappedValue ?? true {
+                ForEach(list) { row in rowView(row) }
+                    .onMove { move(g, $0, $1) }
+                    .listRowBackground(Theme.card)
+                if list.isEmpty {
+                    Text(home.loading ? "Loading…" : "Nothing loaded").foregroundColor(.secondary)
+                        .listRowBackground(Theme.card)
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        Form {
+            section("Built-in catalogs", "Top 10, collections, new releases and genres", .builtin,
+                    master: Binding(get: { prefs.builtinEnabled },
+                                    set: { prefs.builtinEnabled = $0; Task { await home.reload() } }),
+                    first: true)
+            section("Addon catalogs", "Rows from your installed addons", .addon,
+                    master: Binding(get: { prefs.addonCatalogsEnabled },
+                                    set: { prefs.addonCatalogsEnabled = $0; Task { await home.reload() } }))
+            if !rows(.jellyfin).isEmpty {
+                section("Jellyfin", "", .jellyfin, master: nil)
             }
         }
         .settingsPage()
         .environment(\.editMode, $editMode)
         .navigationTitle("Home rows")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(editMode.isEditing ? "Done" : "Edit") {
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                }
-            }
-        }
         .alert("Rename row", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Save") {

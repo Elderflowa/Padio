@@ -96,6 +96,7 @@ struct MonitorCard: View {
         case .some(.player): return "Playing"
         case .some(.settings), .some(.addons), .some(.catalogs): return "Settings"
         case .some(.search): return "Search"
+        case .some(.collection): return "Collection"
         }
     }
 
