@@ -147,6 +147,10 @@ final class CatalogPrefs: ObservableObject {
     /// Custom display names, keyed by row id.
     @Published var names: [String: String] { didSet { UserDefaults.standard.set(names, forKey: "catalogNames") } }
     @Published var heroEnabled: Bool { didSet { UserDefaults.standard.set(heroEnabled, forKey: "heroEnabled") } }
+    /// Padio's built-in catalogs (Top 10, New, genres …). On by default.
+    @Published var builtinEnabled: Bool { didSet { UserDefaults.standard.set(builtinEnabled, forKey: "builtinCatalogs") } }
+    /// Master switch for every catalog that comes from an installed addon.
+    @Published var addonCatalogsEnabled: Bool { didSet { UserDefaults.standard.set(addonCatalogsEnabled, forKey: "addonCatalogs") } }
     @Published var heroIds: [String] { didSet { UserDefaults.standard.set(heroIds, forKey: "heroIds") } }
 
     func title(_ row: HomeRow) -> String { names[row.id].flatMap { $0.isEmpty ? nil : $0 } ?? row.title }
@@ -165,6 +169,8 @@ final class CatalogPrefs: ObservableObject {
         names = (UserDefaults.standard.dictionary(forKey: "catalogNames") as? [String: String]) ?? [:]
         heroEnabled = UserDefaults.standard.object(forKey: "heroEnabled") as? Bool ?? true
         heroIds = UserDefaults.standard.stringArray(forKey: "heroIds") ?? []
+        builtinEnabled = UserDefaults.standard.object(forKey: "builtinCatalogs") as? Bool ?? true
+        addonCatalogsEnabled = UserDefaults.standard.object(forKey: "addonCatalogs") as? Bool ?? true
         order = UserDefaults.standard.stringArray(forKey: "catalogOrder") ?? []
         hidden = UserDefaults.standard.stringArray(forKey: "catalogHidden") ?? []
     }

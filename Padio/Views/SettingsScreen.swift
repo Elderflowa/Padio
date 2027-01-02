@@ -17,7 +17,7 @@ struct SettingsScreen: View {
         case nuvioEmail, nuvioPass, nuvioSignIn, nuvioPull, nuvioSignOut
         case torbox, jfURL, jfUser, jfPass, jfSignIn
         case themeOption(String)
-        case heroToggle, heroCatalog(String)
+        case builtinToggle, addonToggle, heroToggle, heroCatalog(String)
         case titleLang, subLang
     }
 
@@ -42,7 +42,7 @@ struct SettingsScreen: View {
         case .account: return nuvio.signedIn ? [.nuvioPull, .nuvioSignOut] : [.nuvioEmail, .nuvioPass, .nuvioSignIn]
         case .integrations: return [.torbox, .jfURL, .jfUser, .jfPass, .jfSignIn]
         case .theme: return AppTheme.all.map { .themeOption($0.id) }
-        case .hero: return [.heroToggle] + (prefs.heroEnabled ? home.allRows.map { .heroCatalog($0.id) } : [])
+        case .hero: return [.builtinToggle, .addonToggle, .heroToggle] + (prefs.heroEnabled ? home.allRows.map { .heroCatalog($0.id) } : [])
         case .languages: return [.titleLang, .subLang]
         }
     }
@@ -53,7 +53,7 @@ struct SettingsScreen: View {
         case .account: return "Account"
         case .integrations: return "Integrations"
         case .theme: return "Theme"
-        case .hero: return "Hero banner"
+        case .hero: return "Home layout"
         case .languages: return "Languages"
         }
     }
@@ -112,7 +112,7 @@ struct SettingsScreen: View {
         case .catalogs: return "Home rows"
         case .integrations: return "Integrations"
         case .theme: return "Theme"
-        case .hero: return "Hero banner"
+        case .hero: return "Home layout"
         case .languages: return "Languages"
         case .reload: return "Reload catalogs"
         case .nuvioEmail: return "Nuvio email"
@@ -126,6 +126,8 @@ struct SettingsScreen: View {
         case .jfPass: return "Jellyfin password"
         case .jfSignIn: return busy ? "Signing in…" : "Sign in to Jellyfin"
         case .themeOption(let id): return AppTheme.all.first { $0.id == id }?.name ?? id
+        case .builtinToggle: return "Built-in catalogs"
+        case .addonToggle: return "Addon catalogs"
         case .heroToggle: return "Hero section"
         case .heroCatalog(let id): return home.allRows.first { $0.id == id }.map { prefs.title($0) } ?? id
         case .titleLang: return "Titles"
@@ -141,7 +143,7 @@ struct SettingsScreen: View {
         case .catalogs: return "show / hide / reorder  ›"
         case .integrations: return "Jellyfin, Torbox  ›"
         case .theme: return themes.current.name + "  ›"
-        case .hero: return (prefs.heroEnabled ? "On" : "Off") + "  ›"
+        case .hero: return "catalogs, hero  ›"
         case .languages: return "Titles, subtitles  ›"
         case .reload: return ""
         case .nuvioEmail: return set(emailInput)
@@ -153,6 +155,8 @@ struct SettingsScreen: View {
         case .jfPass: return settings.jellyfinPassword.isEmpty ? "not set" : "••••••••"
         case .jfSignIn: return settings.jellyfinToken.isEmpty ? "" : "signed in"
         case .themeOption(let id): return themes.currentId == id ? "✓" : ""
+        case .builtinToggle: return prefs.builtinEnabled ? "On" : "Off"
+        case .addonToggle: return prefs.addonCatalogsEnabled ? "On" : "Off"
         case .heroToggle: return prefs.heroEnabled ? "On" : "Off"
         case .heroCatalog(let id): return prefs.heroIds.contains(id) ? "✓" : ""
         case .titleLang: return settings.titleLang == "english" ? "English" : "Original"
@@ -281,6 +285,8 @@ struct SettingsScreen: View {
                 if error == nil { await HomeModel.shared.reload() }
             }
         case .themeOption(let id): themes.currentId = id
+        case .builtinToggle: prefs.builtinEnabled.toggle(); Task { await home.reload() }
+        case .addonToggle: prefs.addonCatalogsEnabled.toggle(); Task { await home.reload() }
         case .heroToggle: prefs.heroEnabled.toggle()
         case .heroCatalog(let id): prefs.toggleHero(id)
         case .titleLang:

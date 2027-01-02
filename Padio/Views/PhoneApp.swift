@@ -142,12 +142,24 @@ struct MonitorCard: View {
 
 struct PhonePoster: View {
     let item: MediaItem
+    /// Shows a large rank number beside the poster (Top 10 rows).
+    var rank: Int? = nil
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            RemoteImage(url: item.poster)
-                .frame(width: 122, height: 183)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(item.name).font(.caption).lineLimit(1).frame(width: 122, alignment: .leading)
+        HStack(alignment: .bottom, spacing: -14) {
+            if let rank {
+                Text("\(rank)")
+                    .font(.system(size: 96, weight: .heavy))
+                    .foregroundColor(Theme.accent.opacity(0.9))
+                    .minimumScaleFactor(0.5)
+                    .frame(width: rank == 10 ? 100 : 62, height: 183, alignment: .bottomTrailing)
+                    .padding(.bottom, 16)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                RemoteImage(url: item.poster)
+                    .frame(width: 122, height: 183)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                Text(item.name).font(.caption).lineLimit(1).frame(width: 122, alignment: .leading)
+            }
         }
     }
 }
@@ -163,7 +175,8 @@ struct PhoneBrowse: View {
 
     /// Items from the chosen hero catalogs, interleaved, that have artwork.
     private var heroItems: [MediaItem] {
-        let rows = prefs.heroIds.compactMap { id in home.allRows.first { $0.id == id } }
+        let ids = prefs.heroIds.isEmpty ? ["builtin:top10movies", "builtin:top10series"] : prefs.heroIds
+        let rows = ids.compactMap { id in home.allRows.first { $0.id == id } }
         let lists = rows.map { $0.items.filter { $0.background != nil || $0.poster != nil }.prefix(6) }
         var out: [MediaItem] = []
         var seen = Set<String>()
@@ -197,8 +210,10 @@ struct PhoneBrowse: View {
                             Text(row.title).font(.headline).padding(.horizontal)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(spacing: 12) {
-                                    ForEach(Array(row.items.enumerated()), id: \.offset) { _, item in
-                                        Button { open(item) } label: { PhonePoster(item: item) }
+                                    ForEach(Array(row.items.enumerated()), id: \.offset) { index, item in
+                                        Button { open(item) } label: {
+                                            PhonePoster(item: item, rank: row.id.hasPrefix("builtin:top10") ? index + 1 : nil)
+                                        }
                                             .buttonStyle(.plain)
                                     }
                                 }

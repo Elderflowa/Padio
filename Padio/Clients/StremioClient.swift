@@ -161,6 +161,88 @@ enum AddonClient {
         return results.sorted { $0.0 < $1.0 }.map { $0.1 }
     }
 
+    /// Padio's own catalogs (from Cinemeta, no account or key needed), so Home is never empty.
+    private static let cinemeta = "https://v3-cinemeta.strem.io"
+
+    static func builtinRows() async -> [HomeRow] {
+        let year = Calendar.current.component(.year, from: Date())
+        // (id, title, type, path under /catalog/<type>/, keep first N)
+        let defs: [(String, String, String, String, Int?)] = [
+            ("top10movies", "Top 10 Movies Today", "movie", "top", 10),
+            ("top10series", "Top 10 Shows Today", "series", "top", 10),
+            ("newmovies", "New Movies", "movie", "year/genre=\(year)", nil),
+            ("newseries", "New Shows", "series", "year/genre=\(year)", nil),
+            ("popmovies", "Popular Movies", "movie", "top", nil),
+            ("popseries", "Popular Shows", "series", "top", nil),
+            ("ratedmovies", "Top Rated Movies", "movie", "imdbRating", nil),
+            ("ratedseries", "Top Rated Shows", "series", "imdbRating", nil),
+            ("animated", "Animated Adventures", "movie", "top/genre=Animation", nil),
+            ("comedy", "Laugh Out Loud", "movie", "top/genre=Comedy", nil),
+            ("scifi", "Sci-Fi & Fantasy", "movie", "top/genre=Sci-Fi", nil),
+            ("crime", "Crime & Thrillers", "movie", "top/genre=Crime", nil),
+            ("docs", "Documentaries", "movie", "top/genre=Documentary", nil),
+        ]
+        var results: [(Int, HomeRow)] = []
+        await withTaskGroup(of: (Int, HomeRow?).self) { group in
+            for (position, def) in defs.enumerated() {
+                group.addTask {
+                    let response = await fetch(CatalogResponse.self, "\(cinemeta)/catalog/\(def.2)/\(def.3).json")
+                    var items = (response?.metas ?? []).map { item($0, fallbackType: def.2) }
+                    if let limit = def.4 { items = Array(items.prefix(limit)) }
+                    guard !items.isEmpty else { return (position, nil) }
+                    return (position, HomeRow(id: "builtin:\(def.0)", title: def.1, items: items))
+                }
+            }
+            for await (position, row) in group { if let row { results.append((position, row)) } }
+        }
+        var rows = results.sorted { $0.0 < $1.0 }.map { $0.1 }
+        // Franchise collections sit right after the Top 10 rows.
+        let at = min(2, rows.count)
+        rows.insert(contentsOf: collectionRows(), at: at)
+        return rows
+    }
+
+    /// Hand-picked franchises, in watch order. Artwork comes from Metahub by IMDb id.
+    private static func collectionRows() -> [HomeRow] {
+        let collections: [(String, String, [(String, String, String)])] = [
+            ("starwars", "Star Wars Collection", [
+                ("tt0120915", "Episode I · The Phantom Menace", "1999"), ("tt0121765", "Episode II · Attack of the Clones", "2002"),
+                ("tt0121766", "Episode III · Revenge of the Sith", "2005"), ("tt3778644", "Solo: A Star Wars Story", "2018"),
+                ("tt3748528", "Rogue One", "2016"), ("tt0076759", "Episode IV · A New Hope", "1977"),
+                ("tt0080684", "Episode V · The Empire Strikes Back", "1980"), ("tt0086190", "Episode VI · Return of the Jedi", "1983"),
+                ("tt2488496", "Episode VII · The Force Awakens", "2015"), ("tt2527336", "Episode VIII · The Last Jedi", "2017"),
+                ("tt2527338", "Episode IX · The Rise of Skywalker", "2019")]),
+            ("mcu", "Marvel Cinematic Universe", [
+                ("tt0371746", "Iron Man", "2008"), ("tt0800080", "The Incredible Hulk", "2008"), ("tt1228705", "Iron Man 2", "2010"),
+                ("tt0800369", "Thor", "2011"), ("tt0458339", "Captain America: The First Avenger", "2011"), ("tt0848228", "The Avengers", "2012"),
+                ("tt1300854", "Iron Man 3", "2013"), ("tt1981115", "Thor: The Dark World", "2013"), ("tt1843866", "Captain America: The Winter Soldier", "2014"),
+                ("tt2015381", "Guardians of the Galaxy", "2014"), ("tt2395427", "Avengers: Age of Ultron", "2015"), ("tt0478970", "Ant-Man", "2015"),
+                ("tt3498820", "Captain America: Civil War", "2016"), ("tt1211837", "Doctor Strange", "2016"), ("tt3896198", "Guardians of the Galaxy Vol. 2", "2017"),
+                ("tt2250912", "Spider-Man: Homecoming", "2017"), ("tt3501632", "Thor: Ragnarok", "2017"), ("tt1825683", "Black Panther", "2018"),
+                ("tt4154756", "Avengers: Infinity War", "2018"), ("tt5095030", "Ant-Man and the Wasp", "2018"), ("tt4154664", "Captain Marvel", "2019"),
+                ("tt4154796", "Avengers: Endgame", "2019"), ("tt6320628", "Spider-Man: Far From Home", "2019")]),
+            ("lotr", "Middle-earth Collection", [
+                ("tt0120737", "The Fellowship of the Ring", "2001"), ("tt0167261", "The Two Towers", "2002"), ("tt0167260", "The Return of the King", "2003"),
+                ("tt0903624", "The Hobbit: An Unexpected Journey", "2012"), ("tt1170358", "The Hobbit: The Desolation of Smaug", "2013"),
+                ("tt2310332", "The Hobbit: The Battle of the Five Armies", "2014")]),
+            ("hp", "Harry Potter Collection", [
+                ("tt0241527", "Philosopher's Stone", "2001"), ("tt0295297", "Chamber of Secrets", "2002"), ("tt0304141", "Prisoner of Azkaban", "2004"),
+                ("tt0330373", "Goblet of Fire", "2005"), ("tt0373889", "Order of the Phoenix", "2007"), ("tt0417741", "Half-Blood Prince", "2009"),
+                ("tt0926084", "Deathly Hallows: Part 1", "2010"), ("tt1201607", "Deathly Hallows: Part 2", "2011")]),
+            ("matrix", "The Matrix Collection", [
+                ("tt0133093", "The Matrix", "1999"), ("tt0234215", "The Matrix Reloaded", "2003"),
+                ("tt0242653", "The Matrix Revolutions", "2003"), ("tt10838180", "The Matrix Resurrections", "2021")]),
+        ]
+        return collections.map { id, title, films in
+            HomeRow(id: "builtin:col:\(id)", title: title, items: films.map { imdb, name, year in
+                MediaItem(id: imdb, source: .stremio, type: "movie", name: name,
+                          poster: URL(string: "https://images.metahub.space/poster/medium/\(imdb)/img"),
+                          background: URL(string: "https://images.metahub.space/background/medium/\(imdb)/img"),
+                          overview: nil, year: year, rating: nil, resumeEpisode: nil, resumeSeconds: nil)
+            })
+        }
+    }
+
     static func search(_ query: String) async -> [MediaItem] {
         let term = query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query
         var found: [MediaItem] = []

@@ -92,7 +92,7 @@ struct PhoneSettings: View {
                         }
                         Divider().padding(.leading, 78)
                         NavigationLink { HomeLayoutSettings() } label: {
-                            SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Hero banner", subtitle: CatalogPrefs.shared.heroEnabled ? "On" : "Off")
+                            SettingsRowLabel(icon: "rectangle.3.group.fill", title: "Home layout", subtitle: "Catalogs and hero banner")
                         }
                         Divider().padding(.leading, 78)
                         NavigationLink { LanguageSettings() } label: {
@@ -348,7 +348,16 @@ struct HomeLayoutSettings: View {
 
     var body: some View {
         Form {
-            Section(footer: Text("The hero banner shows at the top of Browse on the phone. The monitor layout isn't affected.")) {
+            Section(header: Text("Catalogs"), footer: Text("Built-in catalogs (Top 10, New, Top Rated and genres) work without any addons. Turn addon catalogs off to quickly see only those.")) {
+                Toggle("Built-in catalogs", isOn: Binding(
+                    get: { prefs.builtinEnabled },
+                    set: { prefs.builtinEnabled = $0; Task { await home.reload() } }))
+                Toggle("Addon catalogs", isOn: Binding(
+                    get: { prefs.addonCatalogsEnabled },
+                    set: { prefs.addonCatalogsEnabled = $0; Task { await home.reload() } }))
+            }
+            .listRowBackground(Theme.card)
+            Section(header: Text("Hero banner"), footer: Text("The hero banner shows at the top of Browse on the phone. The monitor layout isn't affected.")) {
                 Toggle("Hero section", isOn: $prefs.heroEnabled)
             }
             .listRowBackground(Theme.card)
