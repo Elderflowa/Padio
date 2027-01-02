@@ -27,35 +27,39 @@ struct CollectionTile: View {
     }
 }
 
-/// Netflix-style Top 10 card: a big outlined rank number with the poster overlapping it.
+/// Netflix-style Top 10 card: a tall thin-outlined rank number, with the poster overlapping its right edge.
 struct RankedPoster: View {
     let item: MediaItem
     let rank: Int
 
-    private var outline: some View {
-        let text = Text("\(rank)").font(.system(size: 190, weight: .heavy, design: .rounded)).tracking(-12)
-        let offsets: [CGSize] = [(-2, 0), (2, 0), (0, -2), (0, 2), (-1.5, -1.5), (1.5, 1.5), (-1.5, 1.5), (1.5, -1.5)]
+    private var numeralWidth: CGFloat { rank == 10 ? 188 : 104 }
+
+    private var numeral: some View {
+        let text = Text("\(rank)")
+            .font(.system(size: 232, weight: .bold, design: .rounded))
+            .tracking(rank == 10 ? -22 : -6)
+            .fixedSize()
+        let d: CGFloat = 1.3
+        let offsets: [CGSize] = [(-d, 0), (d, 0), (0, -d), (0, d), (-d, -d), (d, d), (-d, d), (d, -d)]
             .map { CGSize(width: $0.0, height: $0.1) }
         return ZStack {
             ForEach(Array(offsets.enumerated()), id: \.offset) { _, o in
-                text.foregroundColor(.white.opacity(0.75)).offset(o)
+                text.foregroundColor(Color(white: 0.62)).offset(o)
             }
             text.foregroundColor(Theme.bg)
         }
-        .fixedSize()
-        .frame(height: 183, alignment: .bottom)
-        .minimumScaleFactor(0.5)
+        .frame(width: numeralWidth, height: 183, alignment: .center)
+        .clipped()
     }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            outline
-                .frame(width: rank == 10 ? 150 : 96, alignment: .leading)
-                .offset(x: 0, y: 26)
+        let overlap: CGFloat = 34
+        HStack(alignment: .bottom, spacing: 0) {
+            numeral
             ZStack(alignment: .topLeading) {
                 RemoteImage(url: item.poster)
                     .frame(width: 122, height: 183)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 Text(item.isSeries ? "SERIES" : "FILM")
                     .font(.system(size: 9, weight: .heavy)).tracking(1)
                     .padding(.horizontal, 6).padding(.vertical, 3)
@@ -63,10 +67,8 @@ struct RankedPoster: View {
                     .foregroundColor(.white)
                     .padding(6)
             }
-            .offset(x: rank == 10 ? 88 : 58)
+            .padding(.leading, -overlap)
         }
-        .frame(width: (rank == 10 ? 88 : 58) + 122, height: 183 + 26, alignment: .bottomLeading)
-        .clipped()
     }
 }
 
