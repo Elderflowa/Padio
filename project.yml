@@ -10,6 +10,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGN_IDENTITY: ""
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
 packages:
   MPVKit:
     url: https://github.com/NuvioMedia/MPVKit.git
@@ -32,8 +34,8 @@ targets:
       path: Padio/Info.plist
       properties:
         CFBundleDisplayName: Padio
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         UIRequiresFullScreen: true
