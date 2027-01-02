@@ -12,7 +12,7 @@ enum TitleResolver {
 
     /// IMDb ids come from Cinemeta-style catalogs, which are already in English.
     static func needsLookup(_ item: MediaItem) -> Bool {
-        item.source == .stremio && !item.id.hasPrefix("tt") && cached(item) == nil
+        item.source == .stremio && item.type != "collection" && !item.id.hasPrefix("tt") && cached(item) == nil
     }
 
     static func cached(_ item: MediaItem) -> String? {

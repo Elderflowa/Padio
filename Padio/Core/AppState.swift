@@ -23,6 +23,7 @@ enum Route: Hashable {
     case addons
     case catalogs
     case search
+    case collection(String)
 }
 
 final class AppState: ObservableObject {

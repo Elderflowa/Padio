@@ -42,6 +42,8 @@ struct RootView: View {
             AddonsScreen().id("addons-\(app.stack.count)")
         case .some(.catalogs):
             CatalogsScreen().id("catalogs-\(app.stack.count)")
+        case .some(.collection(let key)):
+            CollectionScreen(key: key).id("collection-\(app.stack.count)")
         case .some(.search):
             SearchScreen().id("search-\(app.stack.count)")
         case .some(.settings):

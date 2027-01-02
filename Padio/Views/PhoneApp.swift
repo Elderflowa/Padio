@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct PhoneApp: View {
     @EnvironmentObject var app: AppState
     @State private var detail: MediaItem?
+    @State private var collection: Collections.Collection?
 
     var body: some View {
         TabView(selection: $app.phoneTab) {
@@ -16,6 +17,12 @@ struct PhoneApp: View {
             PhoneSettings()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(2)
         }
+        .sheet(item: $collection) { c in
+            CollectionSheet(collection: c) { item in
+                collection = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { detail = item }
+            }
+        }
         .sheet(item: $detail) { item in
             PhoneDetailView(item: item, onPlay: play).environmentObject(app)
         }
@@ -25,6 +32,7 @@ struct PhoneApp: View {
     }
 
     private func open(_ item: MediaItem) {
+        if let c = Collections.find(item) { collection = c; return }
         if app.externalConnected {
             if let episode = item.resumeEpisode { app.play(item, episode: episode) } else { app.push(.detail(item)) }
         } else {
@@ -212,7 +220,13 @@ struct PhoneBrowse: View {
                                 LazyHStack(spacing: 12) {
                                     ForEach(Array(row.items.enumerated()), id: \.offset) { index, item in
                                         Button { open(item) } label: {
-                                            PhonePoster(item: item, rank: row.id.hasPrefix("builtin:top10") ? index + 1 : nil)
+                                            if row.id == "builtin:collections" {
+                                                CollectionTile(item: item)
+                                            } else if row.id.hasPrefix("builtin:top10") {
+                                                RankedPoster(item: item, rank: index + 1)
+                                            } else {
+                                                PhonePoster(item: item)
+                                            }
                                         }
                                             .buttonStyle(.plain)
                                     }

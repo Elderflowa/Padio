@@ -44,6 +44,7 @@ struct HomeView: View {
         case .up, .down, .left, .right: model.move(action)
         case .a:
             guard let item = model.selected else { return }
+            if let c = Collections.find(item) { app.push(.collection(c.key)); return }
             if let episode = item.resumeEpisode { app.play(item, episode: episode) } else { app.push(.detail(item)) }
         case .x: app.push(.search)
         case .y: confirmReload = true
